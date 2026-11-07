@@ -21,3 +21,5 @@ The user separately authorized browser capture and Facebook support on 2026-11-0
 After each milestone report changed files, exact commands/results, accepted behavior, unsupported/unrun checks, limitations and next task. Never mark a live gate complete from synthetic events.
 
 The 2026-11-07 follow-up confirms the previous in-page reminder fix worked for the user and authorizes a direct capture handoff, top-right placement, and a priority-ordered current-site chooser after Yes. These changes remain in Milestone 5. Full live matrix and physical Android sharing remain separate gates.
+
+The subsequent screenshot-inspired UI refresh is a separately authorized presentation task. Its scope is shared application styling, responsive library composition, and corresponding regression/visual checks. It does not close browser acceptance gates or start Android sharing. See `../design-qa.md` and the visual-refresh section of quality.md for evidence.

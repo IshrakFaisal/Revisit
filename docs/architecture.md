@@ -3,6 +3,8 @@
 ## Shared application
 One Flutter/Dart project for Android and Windows. Constructor injection and Flutter built-in state primitives; no extra state framework.
 
+The 2026-11-07 visual refresh is presentation-only. `RevisitStyle` centralizes light/dark Material tokens, bundled Manrope typography, and priority badges. `RevisitBackdrop` loads a local generated image. At 1000 logical pixels and sufficient height, the unselected desktop pane shows the introduction and store-derived counts; below that, or with enlarged text, controls and the library take precedence. The existing 840-pixel list/detail breakpoint remains. Integration status keeps receiver and processing text visible and exposes full notification details through a real dialog. No data, reminder policy, native transport, or schema changed.
+
 Production startup selects Windows integration with `Platform.isWindows` and passes the capability into `RevisitApp`. The shared UI honors that injected value without checking the host OS again, so mocked Windows channel/session tests run on Linux as well as Windows. Integration defaults to disabled when constructing the UI directly. This keeps Android startup free of Windows channel requests.
 
 Dependencies: Drift/SQLite through drift, drift_flutter, path_provider; url_launcher. Development: drift_dev and build_runner. Windows notifications use a small Windows SDK adapter behind a platform channel, with a bounded native worker. The previously proposed flutter_local_notifications dependency was not installed: its inspected Windows implementation calls the OS synchronously through FFI, which does not directly satisfy final authorization's prompt-return contract. See milestone-5.md. No dependency or lockfile change was needed for Gate A.

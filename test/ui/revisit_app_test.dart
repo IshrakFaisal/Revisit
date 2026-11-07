@@ -652,6 +652,9 @@ Future<void> _enter(WidgetTester tester, String label, String text) async {
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
+  // A jump scroll schedules layout; tap the freshly laid-out position.
+  await tester.pumpAndSettle();
+  expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }

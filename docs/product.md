@@ -4,6 +4,10 @@
 
 Approved 2026-11-03. Android and Windows share an application foundation. The journey below describes the MVP scope. See plan.md for milestone status.
 
+## Visual direction — approved 2026-11-07
+
+The user supplied a bright product-site reference and requested its visual style for the existing application. Revisit uses locally bundled Manrope typography, a subtle perspective-grid backdrop, a floating white header, blue actions, green accents, and rounded library cards. The wide desktop introduction shows counts from the real local library; selecting a bookmark shows its existing details/actions. Compact screens and enlarged text prioritize the scrollable library. Dark mode retains readable solid surfaces. This is an application UI adaptation: no promotional navigation, fake catalog, external font requests, or new product capabilities are added.
+
 ## Journey
 1. Share (Android) or paste a supported HTTP(S) link. Enter a title and intention, each required and 1–200 Unicode code points after trimming.
 2. Select priority High/Medium/Low (default Medium), source X/Facebook/GitHub/Other (default Other), and explicit trigger X/Facebook/GitHub. Source is user-editable and independent of URL and trigger.

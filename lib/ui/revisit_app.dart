@@ -7,6 +7,7 @@ import 'package:revisit/domain/bookmark.dart';
 import 'package:revisit/ui/bookmark_details.dart';
 
 import 'windows_integration_status.dart';
+import 'revisit_theme.dart';
 import '../application/windows_session.dart';
 import '../platform/windows_reminders.dart';
 
@@ -28,20 +29,13 @@ class RevisitApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Revisit',
     debugShowCheckedModeBanner: false,
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: RevisitStyle.theme(Brightness.light),
+    darkTheme: RevisitStyle.theme(Brightness.dark),
     home: _BookmarkLibrary(
       openStore: openStore,
       openLink: openLink,
       clock: clock,
       enableWindowsIntegration: enableWindowsIntegration,
-    ),
-  );
-
-  static ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF376557),
-      brightness: brightness,
     ),
   );
 }
@@ -168,76 +162,145 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Revisit')),
-    body: SafeArea(
-      child: StreamBuilder<List<Bookmark>>(
-        stream: _library,
-        builder: (context, snapshot) {
-          final store = _store;
-          if (store == null ||
-              snapshot.connectionState == ConnectionState.waiting) {
-            return const _LibraryMessage(
-              title: 'Opening your library',
-              description: 'Loading bookmarks from this device.',
-              icon: Icons.folder_open_outlined,
-              action: LinearProgressIndicator(),
-            );
-          }
-          if (snapshot.hasError) {
-            return _LibraryMessage(
-              title: 'Your library could not be opened',
-              description: 'Try opening local storage again.',
-              icon: Icons.error_outline,
-              action: FilledButton(
-                onPressed: _retry,
-                child: const Text('Try again'),
-              ),
-            );
-          }
-          final records = snapshot.requireData;
-          final visible = _visibleBookmarks(records);
-          final selected = visible
-              .where((b) => b.id == _selectedId)
-              .firstOrNull;
+    body: RevisitBackdrop(
+      child: SafeArea(
+        child: Column(
+          children: [
+            const _LibraryHeader(),
+            Expanded(
+              child: StreamBuilder<List<Bookmark>>(
+                stream: _library,
+                builder: (context, snapshot) {
+                  final store = _store;
+                  if (store == null ||
+                      snapshot.connectionState == ConnectionState.waiting) {
+                    return const _LibraryMessage(
+                      title: 'Opening your library',
+                      description: 'Loading bookmarks from this device.',
+                      icon: Icons.folder_open_outlined,
+                      action: LinearProgressIndicator(),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return _LibraryMessage(
+                      title: 'Your library could not be opened',
+                      description: 'Try opening local storage again.',
+                      icon: Icons.error_outline,
+                      action: FilledButton(
+                        onPressed: _retry,
+                        child: const Text('Try again'),
+                      ),
+                    );
+                  }
+                  final records = snapshot.requireData;
+                  final visible = _visibleBookmarks(records);
+                  final selected = visible
+                      .where((b) => b.id == _selectedId)
+                      .firstOrNull;
 
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 840;
-              final list = _buildList(context, store, records, visible, wide);
-              if (!wide || records.isEmpty) {
-                return Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
-                    child: list,
-                  ),
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 5, child: list),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    flex: 6,
-                    child: selected == null
-                        ? const _LibraryMessage(
-                            title: 'Select a bookmark',
-                            description:
-                                'Its details and actions will appear here.',
-                            icon: Icons.bookmark_outline,
-                          )
-                        : BookmarkDetails(
-                            key: ValueKey(selected.id),
-                            bookmark: selected,
-                            store: store,
-                            openLink: widget.openLink,
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final wide = constraints.maxWidth >= 840;
+                      final showIntro =
+                          constraints.maxWidth >= 1000 &&
+                          constraints.maxHeight >= 540 &&
+                          MediaQuery.textScalerOf(context).scale(14) <= 20;
+                      final introVisible = showIntro && selected == null;
+                      final list = _buildList(
+                        context,
+                        store,
+                        records,
+                        visible,
+                        wide,
+                        !introVisible,
+                      );
+                      if (!wide) {
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 700),
+                            child: list,
                           ),
-                  ),
-                ],
-              );
-            },
-          );
-        },
+                        );
+                      }
+                      final detail = selected == null
+                          ? (showIntro
+                                ? LibraryIntro(
+                                    count: records.length,
+                                    active: records
+                                        .where(
+                                          (b) =>
+                                              b.status !=
+                                                  BookmarkStatus.completed &&
+                                              !(b.snoozedUntil?.isAfter(
+                                                    widget.clock(),
+                                                  ) ??
+                                                  false),
+                                        )
+                                        .length,
+                                    onAdd: () => showBookmarkEditor(
+                                      context,
+                                      store,
+                                      widget.openLink,
+                                    ),
+                                  )
+                                : const _LibraryMessage(
+                                    title: 'Select a bookmark',
+                                    description: 'Its details and actions will appear here.',
+                                    icon: Icons.bookmark_outline,
+                                  ))
+                          : BookmarkDetails(
+                              key: ValueKey(selected.id),
+                              bookmark: selected,
+                              store: store,
+                              openLink: widget.openLink,
+                            );
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1440),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(28, 16, 28, 28),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(flex: 5, child: detail),
+                                const SizedBox(width: 28),
+                                Expanded(
+                                  flex: 7,
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surface,
+                                      borderRadius: BorderRadius.circular(24),
+                                      border: Border.all(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outlineVariant,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0x0D3438A0),
+                                          blurRadius: 40,
+                                          offset: Offset(0, 12),
+                                        ),
+                                      ],
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: list,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -248,6 +311,7 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
     List<Bookmark> records,
     List<Bookmark> visible,
     bool wide,
+    bool showAdd,
   ) {
     final theme = Theme.of(context);
     final count = records.length;
@@ -259,8 +323,6 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (_windows case final session?)
-                  WindowsIntegrationStatus(session: session),
                 Semantics(
                   header: true,
                   child: Text(
@@ -276,17 +338,16 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
                   style: theme.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () =>
-                      showBookmarkEditor(context, store, widget.openLink),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New bookmark'),
-                ),
+                if (showAdd)
+                  FilledButton.icon(
+                    onPressed: () =>
+                        showBookmarkEditor(context, store, widget.openLink),
+                    icon: const Icon(Icons.add),
+                    label: const Text('New bookmark'),
+                  ),
                 if (count != 0) ...[
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 4,
+                  _LibraryFilters(
                     children: [
                       Semantics(
                         label: 'Filter by priority',
@@ -334,11 +395,19 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
                   ),
                 ],
                 const SizedBox(height: 16),
+                if (_windows case final session?)
+                  WindowsIntegrationStatus(session: session),
+                if (count == 0)
+                  const _LibraryMessage(
+                    title: 'No bookmarks saved',
+                    description: 'Add a link and a note about why you want to return to it.',
+                    icon: Icons.bookmark_outline,
+                  ),
               ],
             ),
           ),
         ),
-        if (visible.isEmpty)
+        if (visible.isEmpty && count != 0)
           SliverToBoxAdapter(
             child: _LibraryMessage(
               title: count == 0
@@ -356,7 +425,7 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
                     ),
             ),
           )
-        else
+        else if (visible.isNotEmpty)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             sliver: SliverList.builder(
@@ -405,8 +474,10 @@ class _BookmarkCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: selected ? theme.colorScheme.secondaryContainer : null,
+      margin: const EdgeInsets.only(bottom: 12),
+      color: selected
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
+          : null,
       clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
@@ -418,13 +489,41 @@ class _BookmarkCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  bookmark.title,
-                  style: theme.textTheme.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.06,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.bookmark_outline_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        bookmark.title,
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.arrow_outward_rounded,
+                      size: 16,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 8),
                 Text(
                   bookmark.sourceDomain,
                   style: theme.textTheme.bodySmall,
@@ -444,8 +543,11 @@ class _BookmarkCard extends StatelessWidget {
                     spacing: 14,
                     runSpacing: 4,
                     children: [
-                      Text('${bookmark.priority.label} priority'),
-                      Text('Trigger: ${bookmark.trigger.label}'),
+                      PriorityBadge(bookmark.priority),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Text('Trigger: ${bookmark.trigger.label}'),
+                      ),
                       if (bookmark.status != BookmarkStatus.active)
                         Text(bookmark.status.label),
                     ],
@@ -497,4 +599,99 @@ class _LibraryMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LibraryHeader extends StatelessWidget {
+  const _LibraryHeader();
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        MediaQuery.sizeOf(context).width >= 840 ? 36 : 16,
+        20,
+        MediaQuery.sizeOf(context).width >= 840 ? 36 : 16,
+        8,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x073438A0),
+              blurRadius: 22,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.bookmarks_rounded,
+              color: theme.colorScheme.primary,
+              size: 25,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Revisit', style: theme.textTheme.titleLarge)),
+            if (MediaQuery.sizeOf(context).width >= 600 &&
+                MediaQuery.textScalerOf(context).scale(14) <= 20) ...[
+              Text(
+                'LIBRARY',
+                style: TextStyle(
+                  color: theme.colorScheme.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.4,
+                ),
+              ),
+              const SizedBox(width: 28),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondary.withValues(alpha: 0.07),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Text(
+                  'Saved on this device',
+                  style: TextStyle(
+                    color: theme.colorScheme.secondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LibraryFilters extends StatelessWidget {
+  const _LibraryFilters({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth >= 480 &&
+          MediaQuery.textScalerOf(context).scale(14) <= 20) {
+        return Row(
+          children: [
+            Expanded(child: children.first),
+            const SizedBox(width: 24),
+            Expanded(child: children.last),
+          ],
+        );
+      }
+      return Column(children: children);
+    },
+  );
 }

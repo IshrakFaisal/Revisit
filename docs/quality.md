@@ -2,6 +2,39 @@
 
 Never disable tests or weaken assertions for green results. Fake events/clocks belong only in automated tests.
 
+## Screenshot-inspired visual refresh — 2026-11-07
+
+The user requested the supplied bright product-site style for the existing Flutter application. Changes are confined to presentation, local visual assets, responsive regression coverage and documentation: `lib/ui/revisit_app.dart`, `lib/ui/revisit_theme.dart`, `lib/ui/windows_integration_status.dart`, `pubspec.yaml`, `assets/`, `test/ui/design_preview_test.dart`, `test/ui/revisit_app_test.dart`, product/architecture/plan/quality docs and root `design-qa.md`. Dependency versions, schema, persistence, reminder rules, browser companion and native transport are unchanged.
+
+The wide layout displays a genuine SQLite-backed library alongside Revisit's introduction and real counts. Compact layouts retain the list and existing controls. Font, grid image and font license ship locally; the UI adds no network requests. Shared theme tokens apply to the existing editor and details as well as the library.
+
+Initial checks caught five failures (112 passed): enlarged header overflow, off-screen empty state, two hidden activation-error assertions, and a cascading pending-session timer after those failures. The first focused rerun passed 38 and failed one tap in the short 200% layout. The layout and status visibility were corrected. The test tap helper now waits for the frame scheduled by `ensureVisible` and adds a hit-test assertion before tapping; no assertion was removed or weakened. Final full suite passes 121 tests, including the 117 pre-existing cases and four new theme/layout checks. Preview fixture records never touch the user's database.
+
+Commands used the existing `S:\Revisit` alias and `. ./tool/use-local-toolchain.ps1`; no SDK or system changes were made.
+
+| Command | Actual result |
+| --- | --- |
+| `flutter --suppress-analytics pub get --enforce-lockfile` | Passed; lockfile unchanged |
+| `dart format lib test integration_test` | Passed; final run 38 files, zero changes |
+| `dart format --output=none --set-exit-if-changed lib test integration_test` | Passed; 38 files, zero changes |
+| `flutter --suppress-analytics analyze --no-pub` | No issues; final run 8.9 seconds |
+| `flutter --suppress-analytics test --no-pub --reporter expanded` | Final run: all 121 passed |
+| `flutter --suppress-analytics test --no-pub --reporter expanded test/ui/revisit_app_test.dart test/windows_session_test.dart test/ui/design_preview_test.dart --dart-define=REVISIT_DESIGN_CAPTURE=true` | Intermediate focused run: 38 passed, one tap-position failure subsequently corrected and covered by the full suite |
+| `flutter test --no-pub --reporter expanded test/ui/design_preview_test.dart --dart-define=REVISIT_DESIGN_CAPTURE=true` | Four rendered previews passed: 1280×800 light/dark, 360×800 mobile, 640×480 at 200% text |
+| `flutter --suppress-analytics test --no-pub --reporter expanded integration_test/bookmark_workflow_test.dart -d windows` | Passed actual on-disk create/edit/snooze/reopen/complete/delete workflow; Debug build 54.2 seconds |
+| `flutter --suppress-analytics build windows --release --no-pub` | Passed; 62.2 seconds |
+| `./tool/check-windows-package.ps1 -BuildDirectory build/windows/x64` | Passed complete release bundle |
+| `flutter --suppress-analytics build apk --release --android-project-arg=kotlin.incremental=false` | Passed; 159.6 seconds, 56.0 MB development-signed release APK |
+| `git diff --check` | Passed; only existing CRLF conversion notices |
+
+Android uses the previously documented process-only `GRADLE_OPTS=-Dorg.gradle.project.kotlin.incremental=false` and dependency resolution to refresh generated plugin metadata after Windows integration tests.
+
+The Android build retained the existing SDK XML-version warning but completed successfully. The APK was not installed on a device during this task. Neither build changed the dependency lockfile.
+
+The built Windows Release executable was launched through Computer Use. A fresh foreground capture showed the redesigned app with all 10 existing local bookmarks, actual counts and receiver state. The app followed the system's dark appearance; light and dark widget captures were visually inspected against the source. One later dialog-click attempt was stopped by detected user input, so no manual success is claimed for that click. The app remains running. See [design QA](../design-qa.md) for visual evidence, deliberate adaptations and known gaps.
+
+Physical Android UI, screen-reader audit, hosted CI and live browser reminder interactions were not rerun for this presentation task. Native protocol/extension tests and Drift generation were not rerun because those sources and the database schema are unchanged. The next smallest task is user review of the visual refresh; no next milestone is started automatically.
+
 ## Linux CI platform selection fix — 2026-11-07
 
 GitHub Actions run [42340613758](https://github.com/IshrakFaisal/Revisit/actions/runs/42340613758) passed dependency resolution, generated-source verification, formatting and analysis, then failed with 97 passing and 18 failing tests. Its log shows that the Windows capture/session widget tests never created `WindowsIntegrationStatus` on the Ubuntu runner: the UI ignored their injected `enableWindowsIntegration: true` because it also checked `Platform.isWindows` directly.
