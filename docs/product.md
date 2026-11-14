@@ -9,6 +9,9 @@ Approved 2026-11-03. Android and Windows share an application foundation. The jo
 The user supplied a bright product-site reference and requested its visual style for the existing application. Revisit uses locally bundled Manrope typography, a subtle perspective-grid backdrop, a floating white header, blue actions, green accents, and rounded library cards. The wide desktop introduction shows counts from the real local library; selecting a bookmark shows its existing details/actions. Compact screens and enlarged text prioritize the scrollable library. Dark mode retains readable solid surfaces. This is an application UI adaptation: no promotional navigation, fake catalog, external font requests, or new product capabilities are added.
 
 ## Journey
+
+Library accessibility refinement (2026-11-14): cards emphasize title, then domain/original URL, then intention and priority/trigger/status. Long text truncates in the list and remains complete in details. The empty library provides New bookmark; a priority filter with no matches provides Clear filter. Keyboard focus has an explicit ring. This slice adds neither text search nor tags/folders, and preserves the existing theme support without introducing a new dark-mode feature.
+
 1. Share (Android) or paste a supported HTTP(S) link. Enter a title and intention, each required and 1–200 Unicode code points after trimming.
 2. Select priority High/Medium/Low (default Medium), source X/Facebook/GitHub/Other (default Other), and explicit trigger X/Facebook/GitHub. Source is user-editable and independent of URL and trigger.
 3. Persist locally. Canonical duplicates, including completed items, offer the existing item without silent overwrite.

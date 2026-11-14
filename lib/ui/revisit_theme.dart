@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/bookmark.dart';
+import 'library_design.dart';
 
 abstract final class RevisitStyle {
   static const ink = Color(0xFF1B1934);
@@ -128,28 +129,26 @@ class PriorityBadge extends StatelessWidget {
   final Priority priority;
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final color = switch (priority) {
-      Priority.high => dark ? const Color(0xFFFFBFAB) : const Color(0xFFA83B22),
-      Priority.medium => dark ? const Color(0xFFBDC0FF) : RevisitStyle.blue,
-      Priority.low => dark ? const Color(0xFF7AE0B5) : RevisitStyle.green,
-    };
+    final design = LibraryDesign.of(context);
+    final color = design.priorityColor(priority);
     final label = switch (priority) {
       Priority.high => 'High',
       Priority.medium => 'Medium',
       Priority.low => 'Low',
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: LibraryDesign.sm,
+        vertical: LibraryDesign.xs,
+      ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(8),
+        color: design.priorityBackground(priority),
+        borderRadius: BorderRadius.circular(LibraryDesign.radiusSmall),
       ),
       child: Text(
         '$label priority',
-        style: TextStyle(
+        style: design.metadata.copyWith(
           color: color,
-          fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -165,84 +164,92 @@ class LibraryIntro extends StatelessWidget {
     required this.onAdd,
   });
   final int count, active;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final design = LibraryDesign.of(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 44, 36, 28),
+      padding: const EdgeInsets.fromLTRB(
+        LibraryDesign.xxl,
+        LibraryDesign.hero,
+        LibraryDesign.section,
+        LibraryDesign.xxl,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'A LITTLE INTENTION. A BETTER RETURN.',
             style: TextStyle(
-              color: colors.secondary,
-              fontSize: 11,
-              letterSpacing: 1.3,
+              color: design.accent,
+              fontSize: LibraryDesign.labelSize,
+              letterSpacing: LibraryDesign.labelTracking,
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: LibraryDesign.xxl),
           Text(
             'Save with\nintention.',
             style: TextStyle(
-              fontSize: 46,
-              height: 1.09,
+              fontSize: LibraryDesign.displaySize,
+              height: LibraryDesign.displayHeight,
               fontWeight: FontWeight.w800,
-              letterSpacing: -2,
-              color: colors.onSurface,
+              letterSpacing: LibraryDesign.displayTracking,
+              color: design.text,
             ),
           ),
           Text(
             'Return with\npurpose.',
             style: TextStyle(
-              fontSize: 46,
-              height: 1.09,
+              fontSize: LibraryDesign.displaySize,
+              height: LibraryDesign.displayHeight,
               fontWeight: FontWeight.w800,
-              letterSpacing: -2,
-              color: colors.primary,
+              letterSpacing: LibraryDesign.displayTracking,
+              color: design.primary,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: LibraryDesign.xxl),
           Text(
             'Keep the links that matter. Remember why you saved them. Pick up where your curiosity left off.',
             style: TextStyle(
-              fontSize: 15,
-              height: 1.8,
-              color: colors.onSurfaceVariant,
+              fontSize: LibraryDesign.bodySize,
+              height: LibraryDesign.bodyHeight,
+              color: design.muted,
             ),
           ),
-          const SizedBox(height: 28),
-          FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: const Text('New bookmark'),
-          ),
-          const SizedBox(height: 36),
+          const SizedBox(height: LibraryDesign.xxl),
+          if (onAdd != null)
+            LibraryControlFrame(
+              child: FilledButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.add_rounded, size: LibraryDesign.icon),
+                label: const Text('New bookmark'),
+              ),
+            ),
+          const SizedBox(height: LibraryDesign.section),
           Wrap(
-            spacing: 32,
-            runSpacing: 16,
+            spacing: LibraryDesign.section,
+            runSpacing: LibraryDesign.lg,
             children: [
               _Stat('$count', 'Saved in your library'),
               _Stat('$active', 'Active bookmarks'),
             ],
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: LibraryDesign.section),
           Row(
             children: [
               Icon(
                 Icons.lock_outline_rounded,
-                size: 15,
-                color: colors.secondary,
+                size: LibraryDesign.iconSmall,
+                color: design.accent,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: LibraryDesign.sm),
               Expanded(
                 child: Text(
                   'Your links. On your device.',
                   style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
+                    fontSize: LibraryDesign.labelSize,
+                    color: design.muted,
                   ),
                 ),
               ),
@@ -261,12 +268,12 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(value, style: Theme.of(context).textTheme.headlineSmall),
+      Text(value, style: LibraryDesign.of(context).heading),
       Text(
         label,
         style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontSize: 11,
+          color: LibraryDesign.of(context).muted,
+          fontSize: LibraryDesign.labelSize,
         ),
       ),
     ],

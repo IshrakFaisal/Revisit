@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../application/windows_session.dart';
+import 'library_design.dart';
 
 /// Presentation only. Recreating this widget never restarts native observation.
 class WindowsIntegrationStatus extends StatelessWidget {
@@ -10,50 +11,52 @@ class WindowsIntegrationStatus extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: session,
     builder: (context, _) => Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: LibraryDesign.lg),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 3),
+            padding: const EdgeInsets.only(top: LibraryDesign.xs),
             child: Icon(
               Icons.sensors_rounded,
-              size: 16,
-              color: Theme.of(context).colorScheme.secondary,
+              size: LibraryDesign.iconSmall,
+              color: LibraryDesign.of(context).accent,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: LibraryDesign.sm),
           Expanded(
             child: Text(
               '${session.receiver}\n${session.processing}',
               style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: LibraryDesign.labelSize,
+                height: LibraryDesign.bodyHeight,
+                color: LibraryDesign.of(context).muted,
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Connection details',
-            iconSize: 18,
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: const Text('Connection details'),
-                content: SingleChildScrollView(
-                  child: Text(
-                    '${session.receiver}\n\n${session.notification}\n\n${session.processing}',
+          LibraryControlFrame(
+            child: IconButton(
+              tooltip: 'Connection details',
+              iconSize: LibraryDesign.icon,
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Connection details'),
+                  content: SingleChildScrollView(
+                    child: Text(
+                      '${session.receiver}\n\n${session.notification}\n\n${session.processing}',
+                    ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ],
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Close'),
-                  ),
-                ],
               ),
+              icon: const Icon(Icons.info_outline_rounded),
             ),
-            icon: const Icon(Icons.info_outline_rounded),
           ),
         ],
       ),

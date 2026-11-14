@@ -2,6 +2,10 @@
 
 Never disable tests or weaken assertions for green results. Fake events/clocks belong only in automated tests.
 
+## Bookmark library UI Slice 1 — 2026-11-14
+
+See [the complete Slice 1 report](ui-slice-1.md) for repository discovery, native-token adaptation, exact commands/output, acceptance checks, file-by-file scope and limitations. Ten new regression cases cover 360/768/1280 layouts, 200-character titles and 300-character URLs, Tab traversal with visible rings, keyboard activation, actionable empty/filter states, pointer/selected feedback and numerical light-theme contrast. They use disposable SQLite fixtures and do not modify user bookmarks. The original 121 tests remain intact.
+
 ## Screenshot-inspired visual refresh — 2026-11-07
 
 The user requested the supplied bright product-site style for the existing Flutter application. Changes are confined to presentation, local visual assets, responsive regression coverage and documentation: `lib/ui/revisit_app.dart`, `lib/ui/revisit_theme.dart`, `lib/ui/windows_integration_status.dart`, `pubspec.yaml`, `assets/`, `test/ui/design_preview_test.dart`, `test/ui/revisit_app_test.dart`, product/architecture/plan/quality docs and root `design-qa.md`. Dependency versions, schema, persistence, reminder rules, browser companion and native transport are unchanged.
