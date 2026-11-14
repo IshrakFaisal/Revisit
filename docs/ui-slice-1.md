@@ -65,10 +65,29 @@ Manual visual inspection below means opening and examining PNGs rendered from th
 | No horizontal scrolling at 360 px | **PASS:** geometry assertions, no horizontal Scrollable, no Flutter overflow exception; visually inspected `build/slice1/long-360.png`. |
 | Responsive at 360/768/1280 | **PASS:** all three layout tests and inspected `long-360.png`, `long-768.png`, `long-1280.png`. These use logical pixels at density 1. |
 | 200-character title / 300-character URL | **PASS:** exact lengths asserted; both remain within viewport bounds and visibly ellipsize; opening details exposes the full SelectableText URL. |
-| Every library interactive control reachable by Tab with visible focus | **PASS in widget tests:** New, filter, sort and card each reached once at all widths with asserted 2 px focus border; Enter opens details. Clear filter, empty New and connection details are keyboard-activated in separate tests. Existing keyboard and retry behavior regressions pass. Inspected focused captures at 360 and 1280. Live OS keyboard check remains unverified below. |
+| Every library interactive control reachable by Tab with visible focus | **PASS in widget tests:** New, filter, sort and card each reached once at all widths with asserted 2 px focus border; Enter opens details. Clear filter, empty New and connection details are keyboard-activated in separate tests. Existing keyboard and retry behavior regressions pass. Inspected focused captures at 360 and 1280. Live Windows checks also passed for the available empty-library controls, as detailed below. |
 | Hover / pressed / selected feedback | **PASS:** pointer-event tests assert distinct backgrounds, unchanged card bounds, selected state; rendered focus ring inspected after removing the grey wash. |
 | Empty and no-results messages + CTAs | **PASS:** inspected `empty-360.png` and `no-results-360.png`; keyboard opens the actual editor and Clear filter restores the real fixture record without changing storage. No-results is the existing priority filter, not nonexistent text search. |
 | Existing functionality retained | **PASS within executed tests:** all original 121 tests plus 10 new cases; real Windows on-disk save/edit/snooze/reopen/complete/delete workflow. Open-link success/false/exception and unchanged record fields are covered by existing adapter tests. Text search does not exist. No fresh real-browser opening test is claimed. |
+
+### Live Windows follow-up
+
+The initial visual check encountered the Windows lock screen and stopped. After the user asked to finish and continued the task, fresh Computer Use observations showed the unlocked desktop and the actual release executable at `D:\Codex Projects\Revisit\build\windows\x64\runner\Release\revisit.exe`.
+
+The real library was empty: both counts were zero and the screen displayed “No bookmarks saved” with its New bookmark action. Screenshots showed the existing system dark appearance in a normal window and then maximized at 1920×1080. No fixture records were added to the user's database.
+
+| Live action/check | Observed result |
+| --- | --- |
+| `sky.list_windows()` and `sky.get_window_state({window, include_screenshot: true, include_text: true})` | Targeted the running Revisit release window; screenshot and accessibility tree showed the real empty library. |
+| `sky.press_key({window, key: 'Tab'})`, then `Return` on Connection details | Visible focus ring; the actual connection dialog opened. |
+| `sky.press_key({window, key: 'Escape'})` | A subsequent fresh observation confirmed the dialog closed and focus returned. |
+| Tab to New bookmark, then Return | Visible button focus ring; the existing bookmark editor opened. |
+| Tab through Back to the URL field | Visible focus on the Back action and URL input. The example URL was placeholder text; no text was entered. |
+| Shift+Tab to Back, then Return | Fresh accessibility and screenshot observations confirmed return to the library, with New bookmark focused and both counts still zero. |
+
+Each action was followed by a fresh observation. One attempted accessibility-index click on Back was rejected because its element was no longer in the cached state; refreshing and using keyboard navigation completed the return. No successful click is claimed for that rejected attempt. No record was saved, edited or deleted, and Revisit was left open on the library.
+
+These checks establish live rendering and keyboard operation of the available empty-library controls. Populated cards, sorting and filtering remain covered by the automated tests and inspected widget captures above; the empty live library did not expose those controls for manual testing.
 
 ### Every changed file
 
@@ -87,7 +106,7 @@ Manual visual inspection below means opening and examining PNGs rendered from th
 
 ## 2. Completed but unverified
 
-The Windows release was launched through Computer Use and exposed a Revisit window and accessibility tree. Its screenshot showed the Windows lock screen rather than the app. No foreground visual or live keyboard success is claimed. Automation stopped at the lock-screen boundary and the user was asked to unlock Windows. The reproducible widget captures and native integration tests above are separate evidence.
+Populated library cards, sorting and filtering were not exercised manually in the live Windows session because its library was empty. Their automated and rendered evidence is recorded above; no live populated-library result is claimed.
 
 Physical Android launch/touch interaction and a full screen-reader audit were not performed; Flutter device enumeration listed no connected Android device. Hosted CI and real browser link/notification journeys were not rerun for this list-only task.
 
