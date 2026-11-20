@@ -221,7 +221,10 @@ final class WindowsSession extends ChangeNotifier {
   }
 
   Future<String> _browserArrival(ContextArrival event) {
-    if (_closed || _work.length >= 32) return Future.value('{"status":"busy"}');
+    if (_closed) return Future.value('{"status":"busy"}');
+    // An unsupported arrival only returns the version diagnostic, without I/O.
+    if (!event.supportsDisplayReceipts) return _offerInBrowser(event);
+    if (_work.length >= 32) return Future.value('{"status":"busy"}');
     final response = _offerInBrowser(event);
     final work = response.then<void>((_) {});
     _work.add(work);
@@ -266,9 +269,11 @@ final class WindowsSession extends ChangeNotifier {
       }
       if (_closed) return '{"status":"busy"}';
       lastBrowserReason = reservation.decision.reason;
-      processing = offer == null
-          ? 'Browser arrival evaluated: ${reservation.decision.reason.name}.'
-          : 'Saved item offered to the browser.';
+      if (lastBrowserReason != ReminderReason.extensionUpdateRequired) {
+        processing = offer == null
+            ? 'Browser arrival evaluated: ${reservation.decision.reason.name}.'
+            : 'Saved item offered to the browser.';
+      }
       _changed();
       return offer ?? noReminder;
     } on DatabaseBusyException {

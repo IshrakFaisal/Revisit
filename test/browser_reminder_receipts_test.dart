@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,7 +70,12 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<Object?> arrive(int n, {int? visit, DateTime? occurredAt}) async {
+  Future<Object?> arrive(
+    int n, {
+    int? visit,
+    int? protocol = 1,
+    DateTime? occurredAt,
+  }) async {
     final event = fixture.event(occurredAt ?? now, n: n, target: 'x');
     final reply = await inbound('browserArrival', {
       'version': 2,
@@ -77,7 +83,7 @@ void main() {
       'eventId': event.eventId,
       'visitId': fixture.event(now, n: visit ?? n).visitId,
       'occurredAt': event.occurredAt.millisecondsSinceEpoch,
-      'receiptProtocol': 1,
+      'receiptProtocol': ?protocol,
     });
     return reply == null ? null : jsonDecode(reply as String);
   }
@@ -371,5 +377,38 @@ void main() {
     expect(await arrive(1, occurredAt: start), isNull);
     expect((await db.readReminderState()).eventIds, isEmpty);
     expect(await arrive(3), offer);
+  });
+
+  test('missing or unsupported receipt versions return the Dart reason without reserving', () async {
+    for (final protocol in [null, 0, -1]) {
+      expect(await arrive(1, protocol: protocol), noReminder);
+      expect(session.lastBrowserReason?.code, 'extension_update_required');
+      expect((await db.readReminderState()).eventIds, isEmpty);
+      expect(await cooldowns(), (null, null));
+    }
+    expect(await arrive(1, protocol: 7), offer);
+    expect(session.lastBrowserReason, ReminderReason.eligible);
+  });
+
+  test('the version gate still returns the reload reason when all work slots are busy', () async {
+    final locked = Completer<void>();
+    final release = Completer<void>();
+    final held = db.transaction(() async {
+      await db.customSelect('SELECT 1').getSingle();
+      locked.complete();
+      await release.future;
+    });
+    await locked.future;
+    final pending = [for (var n = 1; n <= 32; n++) arrive(n)];
+    try {
+      expect(await arrive(40), {'status': 'busy'});
+      expect(await arrive(41, protocol: null), noReminder);
+      expect(session.lastBrowserReason?.code, 'extension_update_required');
+    } finally {
+      release.complete();
+      await held;
+      await Future.wait(pending);
+    }
+    expect(await outcome(41), isNull);
   });
 }

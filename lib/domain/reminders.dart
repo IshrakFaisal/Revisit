@@ -21,6 +21,10 @@ enum ReminderReason {
   lowerPriority,
   empty,
   storageBusy,
+  extensionUpdateRequired;
+
+  String get code =>
+      this == extensionUpdateRequired ? 'extension_update_required' : name;
 }
 
 enum DeliveryOutcome { submitted, failed, unknown }
@@ -81,6 +85,7 @@ final class ContextArrival {
   final String eventId, visitId;
   final DateTime occurredAt;
   final int? receiptProtocol;
+  bool get supportsDisplayReceipts => (receiptProtocol ?? 0) >= 1;
   // Authorization and dwell qualification come from the trusted adapter, never
   // from fields claimed by the message itself.
   static ContextArrival? parse(

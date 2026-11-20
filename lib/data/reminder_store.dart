@@ -113,6 +113,15 @@ extension ReminderStorage on BookmarkStore {
     String? Function(Bookmark) prepareOffer,
   ) {
     final now = clock();
+    if (!event.supportsDisplayReceipts) {
+      return Future.value(
+        ReminderReservation(
+          ReminderDecision(ReminderReason.extensionUpdateRequired),
+          event.eventId,
+          now.toUtc(),
+        ),
+      );
+    }
     return _reserveReminder(
       event,
       now,

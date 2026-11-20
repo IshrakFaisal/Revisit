@@ -167,6 +167,7 @@ void main() {
           codec.encodeMethodCall(
             MethodCall('browserArrival', {
               'version': 2,
+              'receiptProtocol': 1,
               'target': target,
               'eventId': event.eventId,
               'visitId': event.visitId,
