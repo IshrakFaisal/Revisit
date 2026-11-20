@@ -51,6 +51,118 @@ void main() {
   final bookmark = fixture.sample(id: 1);
   final expiry = fixture.epoch.add(reservationLease);
 
+  Future<Object?> fromRunner(String method, Object? data) async {
+    const codec = StandardMethodCodec();
+    final reply = await messenger.handlePlatformMessage(
+      channel.name,
+      codec.encodeMethodCall(MethodCall(method, data)),
+      null,
+    );
+    return codec.decodeEnvelope(reply!);
+  }
+
+  const receipt = {
+    'version': 1,
+    'eventId': '01234567-89ab-cdef-0123-456789abcdef',
+    'visitId': '11234567-89ab-cdef-0123-456789abcdef',
+    'outcome': 'displayed',
+  };
+  test(
+    'display receipts reach only the optional handler with all fields intact',
+    () async {
+      expect(await fromRunner('displayReceipt', receipt), isNull);
+      final received = <DisplayReceipt>[];
+      adapter.onDisplayReceipt = received.add;
+      for (final outcome in ['displayed', 'failed']) {
+        expect(
+          await fromRunner('displayReceipt', {...receipt, 'outcome': outcome}),
+          isNull,
+        );
+      }
+      expect(received.map((value) => value.outcome), [
+        DisplayReceiptOutcome.displayed,
+        DisplayReceiptOutcome.failed,
+      ]);
+      for (final value in received) {
+        expect(value.version, 1);
+        expect(value.eventId, receipt['eventId']);
+        expect(value.visitId, receipt['visitId']);
+      }
+      expect(calls, isEmpty);
+    },
+  );
+
+  test('malformed display receipts never reach the handler', () async {
+    final received = <DisplayReceipt>[];
+    adapter.onDisplayReceipt = received.add;
+    for (final invalid in <Object?>[
+      null,
+      'displayed',
+      for (final key in receipt.keys) {...receipt}..remove(key),
+      {...receipt, 'version': 2},
+      {...receipt, 'version': 1.0},
+      {...receipt, 'version': '1'},
+      {...receipt, 'eventId': 17},
+      {...receipt, 'eventId': 'invalid'},
+      {...receipt, 'visitId': null},
+      {...receipt, 'visitId': 'invalid'},
+      {...receipt, 'outcome': false},
+      {...receipt, 'outcome': 'submitted'},
+      {...receipt, 'eventId': 'a' * 4097},
+      {...receipt, 'extra': true},
+    ]) {
+      expect(await fromRunner('displayReceipt', invalid), isNull);
+    }
+    expect(received, isEmpty);
+    expect(calls, isEmpty);
+  });
+
+  test(
+    'browser arrivals preserve receiptProtocol and the legacy reply',
+    () async {
+      final arrival = {
+        'version': 2,
+        'target': 'x',
+        'eventId': receipt['eventId'],
+        'visitId': receipt['visitId'],
+        'occurredAt': fixture.epoch.millisecondsSinceEpoch,
+      };
+      const reply = '{"status":"no_reminder"}';
+      final received = <ContextArrival>[];
+      adapter.onBrowserArrival = (event) async {
+        received.add(event);
+        return reply;
+      };
+      for (final protocol in [0, 1, 0x100000005, -7]) {
+        expect(
+          await fromRunner('browserArrival', {
+            ...arrival,
+            'receiptProtocol': protocol,
+          }),
+          reply,
+        );
+        expect(received.last.receiptProtocol, protocol);
+      }
+      expect(await fromRunner('browserArrival', arrival), reply);
+      final legacy = received.last;
+      expect(legacy.receiptProtocol, isNull);
+      expect(legacy.context, TriggerContext.x);
+      expect(legacy.eventId, arrival['eventId']);
+      expect(legacy.visitId, arrival['visitId']);
+      expect(legacy.occurredAt, fixture.epoch);
+      for (final invalid in [null, '1', 1.0, true]) {
+        expect(
+          await fromRunner('browserArrival', {
+            ...arrival,
+            'receiptProtocol': invalid,
+          }),
+          isNull,
+        );
+      }
+      expect(received, hasLength(5));
+    },
+  );
+
   test(
     'only validated fresh native arrivals enter the application stream',
     () async {

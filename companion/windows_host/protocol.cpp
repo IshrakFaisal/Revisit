@@ -27,11 +27,13 @@ class Parser {
     ++pos_;
     return true;
   }
-  bool number(std::int64_t& output) {
+  bool number(std::int64_t& output, bool allow_negative = false) {
     space();
     const auto start = pos_;
+    if (allow_negative && pos_ < value_.size() && value_[pos_] == '-') ++pos_;
+    const auto digits = pos_;
     while (pos_ < value_.size() && value_[pos_] >= '0' && value_[pos_] <= '9') ++pos_;
-    if (start == pos_ || (pos_ - start > 1 && value_[start] == '0')) return false;
+    if (digits == pos_ || (pos_ - digits > 1 && value_[digits] == '0')) return false;
     return std::from_chars(value_.data() + start, value_.data() + pos_, output).ec == std::errc();
   }
  private:
@@ -104,8 +106,7 @@ bool parse_event(const std::string& json, std::int64_t now, Event& result) {
   std::set<std::string> keys;
   std::int64_t version = 0;
   if (!parser.take('{')) return false;
-  for (int i = 0; i < 5; ++i) {
-    if (i && !parser.take(',')) return false;
+  do {
     std::string key;
     if (!parser.text(key) || !keys.insert(key).second || !parser.take(':')) return false;
     if (key == "version") { if (!parser.number(version)) return false; }
@@ -113,8 +114,14 @@ bool parse_event(const std::string& json, std::int64_t now, Event& result) {
     else if (key == "target") { if (!parser.text(event.target)) return false; }
     else if (key == "eventId") { if (!parser.text(event.event_id)) return false; }
     else if (key == "visitId") { if (!parser.text(event.visit_id)) return false; }
+    else if (key == "receiptProtocol") {
+      std::int64_t protocol;
+      if (!parser.number(protocol, true)) return false;
+      event.receipt_protocol = protocol;
+    }
     else return false;
-  }
+  } while (parser.take(','));
+  if (keys.size() != (event.receipt_protocol.has_value() ? 6u : 5u)) return false;
   if (!parser.take('}') || !parser.end() || (version != 1 && version != 2) || !uuid(event.event_id) || !uuid(event.visit_id)) return false;
   if (event.target != "x" && event.target != "github" && event.target != "facebook") return false;
   if (version == 2 && event.target == "github") return false;
@@ -122,6 +129,30 @@ bool parse_event(const std::string& json, std::int64_t now, Event& result) {
   if (now < 30000 || now > std::numeric_limits<std::int64_t>::max() - 5000) return false;
   if (event.occurred_at < now - 30000 || event.occurred_at > now + 5000) return false;
   result = event;
+  return true;
+}
+bool parse_display_receipt(const std::string& json, DisplayReceipt& result) {
+  if (json.empty() || json.size() > kMaxMessage) return false;
+  Parser parser(json);
+  DisplayReceipt receipt;
+  std::string kind;
+  std::set<std::string> keys;
+  if (!parser.take('{')) return false;
+  for (int i = 0; i < 5; ++i) {
+    if (i && !parser.take(',')) return false;
+    std::string key;
+    if (!parser.text(key) || !keys.insert(key).second || !parser.take(':')) return false;
+    if (key == "version") { if (!parser.number(receipt.version)) return false; }
+    else if (key == "kind") { if (!parser.text(kind)) return false; }
+    else if (key == "eventId") { if (!parser.text(receipt.event_id)) return false; }
+    else if (key == "visitId") { if (!parser.text(receipt.visit_id)) return false; }
+    else if (key == "outcome") { if (!parser.text(receipt.outcome)) return false; }
+    else return false;
+  }
+  if (!parser.take('}') || !parser.end() || kind != "displayReceipt" || receipt.version != 1 ||
+      !uuid(receipt.event_id) || !uuid(receipt.visit_id) ||
+      (receipt.outcome != "displayed" && receipt.outcome != "failed")) return false;
+  result = receipt;
   return true;
 }
 bool parse_browser_query(const std::string& json, std::int64_t now, BrowserQuery& result) {

@@ -87,6 +87,7 @@ struct WindowsReminders::State {
       revisit::Event event;
       revisit::Capture capture;
       revisit::BrowserQuery query;
+      revisit::DisplayReceipt receipt;
       if (revisit::trusted_desktop_client(pipe) && revisit::receive_pipe_frame(pipe, input)) {
         bool sent = false;
         if (revisit::parse_event(input, revisit::now_ms(), event)) {
@@ -94,6 +95,9 @@ struct WindowsReminders::State {
             {Value("version"), Value(event.browser_prompt ? 2 : 1)}, {Value("target"), Value(event.target)},
             {Value("eventId"), Value(event.event_id)}, {Value("visitId"), Value(event.visit_id)},
             {Value("occurredAt"), Value(event.occurred_at)}};
+          if (event.receipt_protocol.has_value()) {
+            data.emplace(Value("receiptProtocol"), Value(*event.receipt_protocol));
+          }
           if (event.browser_prompt) {
             auto reply = std::make_shared<std::promise<std::string>>();
             auto result = reply->get_future();
@@ -109,6 +113,11 @@ struct WindowsReminders::State {
             sent = Emit("contextArrival", std::move(data));
             status = sent ? "accepted" : "busy";
           }
+        } else if (revisit::parse_display_receipt(input, receipt)) {
+          sent = Emit("displayReceipt", {
+            {Value("version"), Value(receipt.version)}, {Value("eventId"), Value(receipt.event_id)},
+            {Value("visitId"), Value(receipt.visit_id)}, {Value("outcome"), Value(receipt.outcome)}});
+          status = sent ? "accepted" : "busy";
         } else if (revisit::parse_browser_query(input, revisit::now_ms(), query)) {
           auto reply = std::make_shared<std::promise<std::string>>();
           auto result = reply->get_future();

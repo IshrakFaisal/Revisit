@@ -25,11 +25,62 @@ enum ReminderReason {
 
 enum DeliveryOutcome { submitted, failed, unknown }
 
+final _arrivalId = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
+
+enum DisplayReceiptOutcome { displayed, failed }
+
+final class DisplayReceipt {
+  const DisplayReceipt._(
+    this.version,
+    this.eventId,
+    this.visitId,
+    this.outcome,
+  );
+  final int version;
+  final String eventId, visitId;
+  final DisplayReceiptOutcome outcome;
+
+  // The native wire discriminator becomes the method-channel method name.
+  static DisplayReceipt? parse(Map data) {
+    if (data.length != 4) return null;
+    final version = data['version'];
+    final eventId = data['eventId'];
+    final visitId = data['visitId'];
+    if (version is! int ||
+        version != 1 ||
+        eventId is! String ||
+        eventId.length != 36 ||
+        !_arrivalId.hasMatch(eventId) ||
+        visitId is! String ||
+        visitId.length != 36 ||
+        !_arrivalId.hasMatch(visitId)) {
+      return null;
+    }
+    final outcome = switch (data['outcome']) {
+      'displayed' => DisplayReceiptOutcome.displayed,
+      'failed' => DisplayReceiptOutcome.failed,
+      _ => null,
+    };
+    return outcome == null
+        ? null
+        : DisplayReceipt._(version, eventId, visitId, outcome);
+  }
+}
+
 final class ContextArrival {
-  ContextArrival._(this.context, this.eventId, this.visitId, this.occurredAt);
+  ContextArrival._(
+    this.context,
+    this.eventId,
+    this.visitId,
+    this.occurredAt,
+    this.receiptProtocol,
+  );
   final TriggerContext context;
   final String eventId, visitId;
   final DateTime occurredAt;
+  final int? receiptProtocol;
   // Authorization and dwell qualification come from the trusted adapter, never
   // from fields claimed by the message itself.
   static ContextArrival? parse(
@@ -41,8 +92,11 @@ final class ContextArrival {
       return null;
     }
     try {
+      final hasReceiptProtocol = value.containsKey('receiptProtocol');
+      final receiptProtocol = value['receiptProtocol'];
       if (utf8.encode(jsonEncode(value)).length > 4096 ||
-          value.length != 5 ||
+          value.length != (hasReceiptProtocol ? 6 : 5) ||
+          (hasReceiptProtocol && receiptProtocol is! int) ||
           (value['version'] != 1 && value['version'] != 2)) {
         return null;
       }
@@ -51,17 +105,14 @@ final class ContextArrival {
       final id = value['eventId'];
       final visit = value['visitId'];
       final time = value['occurredAt'];
-      final uuid = RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-      );
       final context = TriggerContext.values.where(
         (value) => value.name == target,
       );
       if (context.length != 1 ||
           id is! String ||
           visit is! String ||
-          !uuid.hasMatch(id) ||
-          !uuid.hasMatch(visit) ||
+          !_arrivalId.hasMatch(id) ||
+          !_arrivalId.hasMatch(visit) ||
           time is! int) {
         return null;
       }
@@ -70,6 +121,7 @@ final class ContextArrival {
         id,
         visit,
         DateTime.fromMillisecondsSinceEpoch(time, isUtc: true),
+        receiptProtocol as int?,
       );
     } catch (_) {
       return null;

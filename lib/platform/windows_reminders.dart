@@ -33,6 +33,7 @@ final class WindowsReminders implements ReminderDelivery {
   String? currentReceiverStatus;
   Future<String> Function(ContextArrival)? onBrowserArrival;
   Future<String> Function(BrowserQuery)? onBrowserQuery;
+  FutureOr<void> Function(DisplayReceipt)? onDisplayReceipt;
   Completer<void>? _receiverStopped;
 
   Stream<int> get activations => _activations.stream;
@@ -105,7 +106,10 @@ final class WindowsReminders implements ReminderDelivery {
     if (_closed) return null;
     final data = call.arguments;
     if (data is! Map) return null;
-    if (call.method == 'browserQuery') {
+    if (call.method == 'displayReceipt') {
+      final receipt = DisplayReceipt.parse(data);
+      if (receipt != null) await onDisplayReceipt?.call(receipt);
+    } else if (call.method == 'browserQuery') {
       final query = BrowserQuery.parse(data, clock());
       if (query != null) return onBrowserQuery?.call(query);
       return null;

@@ -1,14 +1,78 @@
 #include "protocol.h"
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <sstream>
+#include <utility>
 
 void require(bool condition, const char* message) {
   if (!condition) { std::cerr << message << '\n'; std::exit(1); }
 }
+
+void test_display_receipts() {
+  const std::string event_id = "01234567-89ab-cdef-0123-456789abcdef";
+  const std::string visit_id = "11234567-89ab-cdef-0123-456789abcdef";
+  const std::string event_field = "\"eventId\":\"" + event_id + "\"";
+  const std::string visit_field = "\"visitId\":\"" + visit_id + "\"";
+  const std::string prefix = "{\"kind\":\"displayReceipt\",\"version\":1," + event_field +
+      "," + visit_field + ",\"outcome\":";
+  const std::string displayed = prefix + "\"displayed\"}";
+  revisit::DisplayReceipt receipt;
+  require(revisit::parse_display_receipt(displayed, receipt), "displayed receipt rejected");
+  require(receipt.version == 1 && receipt.event_id == event_id && receipt.visit_id == visit_id &&
+      receipt.outcome == "displayed", "displayed receipt fields changed");
+  const auto failed = prefix + "\"failed\"}";
+  require(revisit::parse_display_receipt(failed, receipt) && receipt.outcome == "failed",
+      "failed receipt rejected");
+
+  const std::pair<std::string, std::string> invalid_edits[] = {
+    {"\"kind\":\"displayReceipt\",", ""}, {"\"version\":1,", ""},
+    {event_field + ",", ""}, {visit_field + ",", ""}, {",\"outcome\":\"displayed\"", ""},
+    {"\"displayReceipt\"", "false"}, {"displayReceipt", "list"},
+    {"\"version\":1", "\"version\":\"1\""}, {"\"version\":1", "\"version\":1.0"},
+    {"\"version\":1", "\"version\":2"}, {event_field, "\"eventId\":1"},
+    {visit_field, "\"visitId\":null"}, {event_id, "invalid"}, {visit_id, "invalid"},
+    {"\"displayed\"", "true"}, {"displayed", "submitted"},
+    {"\"version\":1", "\"version\":1,\"version\":1"}, {"}", ",\"extra\":0}"},
+    {"}", ""}, {"}", "} trailing"}
+  };
+  for (const auto& [from, to] : invalid_edits) {
+    auto invalid = displayed;
+    invalid.replace(invalid.find(from), from.size(), to);
+    require(!revisit::parse_display_receipt(invalid, receipt), ("invalid receipt accepted: " + invalid).c_str());
+  }
+  auto padded = displayed;
+  padded.resize(revisit::kMaxMessage, ' ');
+  require(revisit::parse_display_receipt(padded, receipt), "in-bounds receipt rejected");
+  require(!revisit::parse_display_receipt(padded + " ", receipt), "oversized receipt accepted");
+}
+
+void test_arrival_receipt_protocol(const std::string& legacy, std::int64_t now) {
+  revisit::Event event;
+  const auto advertised = [&](const std::string& value) {
+    return "{\"receiptProtocol\":" + value + "," + legacy.substr(1);
+  };
+  for (const std::int64_t value : {std::int64_t{0}, std::int64_t{71},
+      std::numeric_limits<std::int64_t>::min(), std::numeric_limits<std::int64_t>::max()}) {
+    require(revisit::parse_event(advertised(std::to_string(value)), now, event) &&
+        event.receipt_protocol == value, "arrival receiptProtocol changed");
+  }
+  require(revisit::parse_event(legacy, now, event) && !event.receipt_protocol.has_value(),
+      "legacy arrival inherited receiptProtocol");
+  for (const auto* value : {"\"1\"", "null", "true", "1.0", "01", "9223372036854775808",
+      "-9223372036854775809", "1,\"receiptProtocol\":2"}) {
+    require(!revisit::parse_event(advertised(value), now, event), "malformed receiptProtocol accepted");
+  }
+  auto missing = legacy;
+  missing.replace(missing.find("occurredAt"), 10, "receiptProtocol");
+  require(!revisit::parse_event(missing, 30000, event), "receiptProtocol replaced a required arrival field");
+}
+
 int main() {
   const std::int64_t now = 1700000000000;
   const std::string valid = R"({"version":1,"target":"github","eventId":"01234567-89ab-cdef-0123-456789abcdef","visitId":"11234567-89ab-cdef-0123-456789abcdef","occurredAt":1700000000000})";
+  test_display_receipts();
+  test_arrival_receipt_protocol(valid, now);
   revisit::Event event;
   revisit::BrowserQuery query;
   const std::string list = R"({"version":1,"kind":"list","target":"x","cursor":"","eventId":"01234567-89ab-cdef-0123-456789abcdef","occurredAt":1700000000000})";
