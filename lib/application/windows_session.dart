@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/bookmark_store.dart';
 import '../data/reminder_store.dart';
+import '../data/sqlite_write_policy.dart';
 import '../domain/reminders.dart';
 import '../domain/browser_capture.dart';
 import '../domain/bookmark.dart';
@@ -40,11 +41,13 @@ final class WindowsSession extends ChangeNotifier {
   String receiver = 'Starting local receiver…';
   String notification = 'Checking notification setup…';
   String processing = 'No Chrome arrival observed this session.';
+  ReminderReason? lastBrowserReason;
 
   Future<void> start() => _startup ??= _start();
   Future<void> _start() async {
     adapter.onBrowserArrival = _browserArrival;
     adapter.onBrowserQuery = _browserQuery;
+    adapter.onDisplayReceipt = _displayReceipt;
     _subscriptions.add(
       adapter.receiverStatus.listen((status) {
         receiver = status == 'listening'
@@ -240,24 +243,58 @@ final class WindowsSession extends ChangeNotifier {
   }
 
   Future<String> _offerInBrowser(ContextArrival event) async {
-    final delivery = _BrowserPromptDelivery(clock);
+    const noReminder = '{"status":"no_reminder"}';
+    final deadline = clock().add(const Duration(milliseconds: 2500));
     try {
-      final decision = await ReminderCoordinator(
-        store,
-        delivery,
+      final reservation = await store.reserveBrowserReminder(
+        event,
         clock,
-      ).handle(event);
+        (bookmark) =>
+            clock().isBefore(deadline) ? _encodeBrowserOffer(bookmark) : null,
+      );
+      final offer = reservation.browserOffer;
+      final now = clock();
+      if (offer != null &&
+          (_closed || !now.isBefore(deadline) || !event.fresh(now))) {
+        await store.finishBrowserReminder(
+          event.eventId,
+          event.visitId,
+          DisplayReceiptOutcome.failed,
+          clock,
+        );
+        return _closed ? '{"status":"busy"}' : noReminder;
+      }
       if (_closed) return '{"status":"busy"}';
-      processing = delivery.offer == null
-          ? 'Browser arrival evaluated: ${decision.reason.name}.'
+      lastBrowserReason = reservation.decision.reason;
+      processing = offer == null
+          ? 'Browser arrival evaluated: ${reservation.decision.reason.name}.'
           : 'Saved item offered to the browser.';
       _changed();
-      if (decision.reason == ReminderReason.storageBusy) {
-        return '{"status":"busy"}';
-      }
-      return delivery.offer ?? '{"status":"no_reminder"}';
+      return offer ?? noReminder;
+    } on DatabaseBusyException {
+      lastBrowserReason = ReminderReason.storageBusy;
+      processing = 'Browser arrival evaluated: storageBusy.';
+      _changed();
+      return '{"status":"busy"}';
     } catch (_) {
       return '{"status":"busy"}';
+    }
+  }
+
+  Future<void> _displayReceipt(DisplayReceipt receipt) async {
+    if (_closed) return;
+    final done = Completer<void>();
+    _work.add(done.future);
+    try {
+      await store.finishBrowserReminder(
+        receipt.eventId,
+        receipt.visitId,
+        receipt.outcome,
+        clock,
+      );
+    } finally {
+      _work.remove(done.future);
+      done.complete();
     }
   }
 
@@ -270,6 +307,7 @@ final class WindowsSession extends ChangeNotifier {
     _closed = true;
     adapter.onBrowserArrival = null;
     adapter.onBrowserQuery = null;
+    adapter.onDisplayReceipt = null;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -280,31 +318,12 @@ final class WindowsSession extends ChangeNotifier {
   }
 }
 
-final class _BrowserPromptDelivery implements ReminderDelivery {
-  _BrowserPromptDelivery(this.clock)
-    : deadline = clock().add(const Duration(milliseconds: 2500));
-  final ReminderClock clock;
-  final DateTime deadline;
-  String? offer;
-
-  @override
-  Future<DeliveryOutcome> submit(
-    Bookmark bookmark, {
-    required DateTime expiresAt,
-  }) {
-    try {
-      if (!clock().isBefore(deadline) || !clock().isBefore(expiresAt)) {
-        return Future.value(DeliveryOutcome.failed);
-      }
-      final url = BookmarkUrl.parse(bookmark.url).originalText;
-      final value = jsonEncode({'status': 'reminder', 'url': url});
-      if (utf8.encode(value).length > 4096) {
-        return Future.value(DeliveryOutcome.failed);
-      }
-      offer = value;
-      return Future.value(DeliveryOutcome.submitted);
-    } on FormatException {
-      return Future.value(DeliveryOutcome.failed);
-    }
+String? _encodeBrowserOffer(Bookmark bookmark) {
+  try {
+    final url = BookmarkUrl.parse(bookmark.url).originalText;
+    final offer = jsonEncode({'status': 'reminder', 'url': url});
+    return utf8.encode(offer).length <= 4096 ? offer : null;
+  } on FormatException {
+    return null;
   }
 }

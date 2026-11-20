@@ -19,10 +19,16 @@ Future<void> createReminderSchema(BookmarkStore db) async {
 }
 
 final class ReminderReservation {
-  ReminderReservation(this.decision, this.eventId, this.reservedAt);
+  ReminderReservation(
+    this.decision,
+    this.eventId,
+    this.reservedAt, {
+    this.browserOffer,
+  });
   final ReminderDecision decision;
   final String eventId;
   final DateTime reservedAt;
+  final String? browserOffer;
 }
 
 /// A process-local capability for one handoff, never reconstructed on restart.
@@ -32,6 +38,12 @@ final class ReminderHandoff {
   final Future<DeliveryOutcome> result;
   bool _finished = false;
 }
+
+// A native reservation charges the global clock at received_at in the same
+// transaction. A browser offer holds the single pending slot with that clock
+// still null or strictly older. This also identifies existing schema-2 rows.
+const _nativeReservation =
+    'received_at = (SELECT last_attempt FROM reminder_control WHERE id=1)';
 
 extension ReminderStorage on BookmarkStore {
   Future<void> setReminderPreferences({
@@ -44,17 +56,18 @@ extension ReminderStorage on BookmarkStore {
     );
     if (!enabled || pausedUntil != null) {
       await customStatement(
-        "UPDATE reminder_arrivals SET outcome='failed' WHERE outcome='reserved'",
+        "UPDATE reminder_arrivals SET outcome='failed' WHERE outcome='reserved' AND $_nativeReservation",
       );
     }
   });
 
   /// Caller includes this in the same transaction as the lifecycle write.
-  Future<void> invalidateReminderReservations(int bookmarkId) =>
-      customStatement(
-        "UPDATE reminder_arrivals SET outcome='failed' WHERE bookmark_id=? AND outcome='reserved'",
-        [bookmarkId],
-      );
+  Future<void> invalidateReminderReservations(
+    int bookmarkId,
+  ) => customStatement(
+    "UPDATE reminder_arrivals SET outcome='failed' WHERE bookmark_id=? AND outcome='reserved' AND $_nativeReservation",
+    [bookmarkId],
+  );
 
   Future<ReminderState> readReminderState() async {
     final control = await customSelect(
@@ -92,6 +105,27 @@ extension ReminderStorage on BookmarkStore {
     ContextArrival? event,
     DateTime now, {
     ReminderClock? clock,
+  }) => _reserveReminder(event, now, clock: clock);
+
+  Future<ReminderReservation> reserveBrowserReminder(
+    ContextArrival event,
+    ReminderClock clock,
+    String? Function(Bookmark) prepareOffer,
+  ) {
+    final now = clock();
+    return _reserveReminder(
+      event,
+      now,
+      clock: clock,
+      prepareOffer: prepareOffer,
+    );
+  }
+
+  Future<ReminderReservation> _reserveReminder(
+    ContextArrival? event,
+    DateTime now, {
+    ReminderClock? clock,
+    String? Function(Bookmark)? prepareOffer,
   }) => writeTransaction(() async {
     // Acquire SQLite's write lock before reading eligibility, including when
     // separate database connections receive near-simultaneous arrivals.
@@ -101,20 +135,29 @@ extension ReminderStorage on BookmarkStore {
     final state = await readReminderState();
     final selectedAt = clock?.call() ?? now;
     final decision = evaluateReminder(bookmarks, event, state, selectedAt);
+    String? offer;
     if (event != null &&
         event.fresh(selectedAt) &&
         decision.reason != ReminderReason.duplicateEvent) {
+      final bookmark = decision.bookmark;
+      var outcome = 'consumed';
+      if (bookmark != null) {
+        // Prepare only data under the write lock. The caller can return it to
+        // the browser only after the reservation has committed.
+        offer = prepareOffer?.call(bookmark);
+        outcome = prepareOffer == null || offer != null ? 'reserved' : 'failed';
+      }
       await customStatement(
         'INSERT INTO reminder_arrivals(event_id,visit_id,received_at,bookmark_id,outcome) VALUES(?,?,?,?,?)',
         [
           event.eventId,
           event.visitId,
           selectedAt.microsecondsSinceEpoch,
-          decision.bookmark?.id,
-          decision.bookmark == null ? 'consumed' : 'reserved',
+          bookmark?.id,
+          outcome,
         ],
       );
-      if (decision.bookmark != null) {
+      if (bookmark != null && prepareOffer == null) {
         await customStatement(
           'UPDATE reminder_control SET last_attempt=? WHERE id=1',
           [selectedAt.microsecondsSinceEpoch],
@@ -125,7 +168,56 @@ extension ReminderStorage on BookmarkStore {
       decision,
       event?.eventId ?? '',
       selectedAt.toUtc(),
+      browserOffer: offer,
     );
+  });
+
+  Future<bool> finishBrowserReminder(
+    String eventId,
+    String visitId,
+    DisplayReceiptOutcome outcome,
+    ReminderClock clock,
+  ) => writeTransaction(() async {
+    // Serialize the receipt with expiry, competing receipts and other arrivals.
+    await customStatement('UPDATE reminder_control SET id=id WHERE id=1');
+    final row = await customSelect(
+      '''SELECT a.received_at, a.bookmark_id FROM reminder_arrivals a, reminder_control c
+         WHERE c.id=1 AND a.event_id=? AND a.visit_id=? AND a.outcome='reserved'
+           AND a.bookmark_id IS NOT NULL
+           AND (c.last_attempt IS NULL OR c.last_attempt < a.received_at)''',
+      variables: [Variable(eventId), Variable(visitId)],
+    ).getSingleOrNull();
+    if (row == null) return false;
+    final reservedAt = DateTime.fromMicrosecondsSinceEpoch(
+      row.read<int>('received_at'),
+      isUtc: true,
+    );
+    final confirmedAt = clock().toUtc();
+    if (confirmedAt.isBefore(reservedAt)) return false;
+    final expired = !confirmedAt.isBefore(reservedAt.add(reservationLease));
+    final recorded = switch (outcome) {
+      _ when expired => DeliveryOutcome.unknown,
+      DisplayReceiptOutcome.displayed => DeliveryOutcome.submitted,
+      DisplayReceiptOutcome.failed => DeliveryOutcome.failed,
+    };
+    await customStatement(
+      'UPDATE reminder_arrivals SET outcome=? WHERE event_id=? AND visit_id=?',
+      [recorded.name, eventId, visitId],
+    );
+    if (recorded == DeliveryOutcome.submitted) {
+      await customStatement(
+        'UPDATE reminder_control SET last_attempt=? WHERE id=1',
+        [reservedAt.microsecondsSinceEpoch],
+      );
+      await (update(
+        bookmarks,
+      )..where((b) => b.id.equals(row.read<int>('bookmark_id')))).write(
+        BookmarksCompanion(
+          lastReminderSubmittedAt: Value(confirmedAt.microsecondsSinceEpoch),
+        ),
+      );
+    }
+    return !expired;
   });
 
   Future<ReminderHandoff?> authorizeReminder(
@@ -157,7 +249,7 @@ extension ReminderStorage on BookmarkStore {
           event.fresh(now) &&
           now.isBefore(expiresAt);
       final claimed = await customUpdate(
-        "UPDATE reminder_arrivals SET outcome=? WHERE event_id=? AND received_at=? AND bookmark_id=? AND outcome='reserved'",
+        "UPDATE reminder_arrivals SET outcome=? WHERE event_id=? AND received_at=? AND bookmark_id=? AND outcome='reserved' AND $_nativeReservation",
         variables: [
           Variable(valid ? 'unknown' : 'failed'),
           Variable(reservation.eventId),
@@ -231,7 +323,7 @@ extension ReminderStorage on BookmarkStore {
       return false;
     }
     final changed = await customUpdate(
-      'UPDATE reminder_arrivals SET outcome=? WHERE event_id=? AND received_at=? AND outcome=?',
+      "UPDATE reminder_arrivals SET outcome=? WHERE event_id=? AND received_at=? AND outcome=? AND (outcome!='reserved' OR $_nativeReservation)",
       variables: [
         Variable(outcome.name),
         Variable(reservation.eventId),

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:revisit/data/bookmark_store.dart';
 import 'package:revisit/domain/bookmark.dart';
+import 'package:revisit/domain/reminders.dart';
 import 'package:revisit/data/reminder_store.dart';
 import 'package:revisit/platform/windows_reminders.dart';
 import 'package:revisit/ui/revisit_app.dart';
@@ -183,6 +184,86 @@ void main() {
       expect(await send('x', 2), {'status': 'no_reminder'});
       expect(await send('x', 3), {'status': 'no_reminder'});
       expect(calls, isNot(contains('submitNotification')));
+    },
+  );
+  test(
+    'a dropped browser offer preserves the visit and releases cooldowns',
+    () async {
+      var now = f.epoch;
+      final db = BookmarkStore(NativeDatabase.memory());
+      final bookmark = f.sample(trigger: TriggerContext.x);
+      final id = await db.createBookmark(bookmark);
+      final session = WindowsSession(
+        db,
+        WindowsReminders(clock: () => now),
+        () => now,
+      );
+      addTearDown(() async {
+        await session.close();
+        await db.close();
+      });
+      await session.start();
+
+      Future<Map<String, dynamic>> dropReply(
+        ContextArrival event, {
+        String? visitId,
+      }) async {
+        const codec = StandardMethodCodec();
+        // No native reply callback: the offer cannot reach a page. The test
+        // messenger still exposes Dart's outgoing envelope for inspection.
+        final envelope = await messenger.handlePlatformMessage(
+          channel.name,
+          codec.encodeMethodCall(
+            MethodCall('browserArrival', {
+              'version': 2,
+              'receiptProtocol': 1,
+              'target': 'x',
+              'eventId': event.eventId,
+              'visitId': visitId ?? event.visitId,
+              'occurredAt': event.occurredAt.millisecondsSinceEpoch,
+            }),
+          ),
+          null,
+        );
+        return jsonDecode(codec.decodeEnvelope(envelope!) as String)
+            as Map<String, dynamic>;
+      }
+
+      final first = f.event(now, target: 'x');
+      final offer = await dropReply(first);
+      expect(offer['status'], 'reminder');
+      expect(offer['url'], bookmark.url);
+      final outcome = await db.reminderOutcome(first.eventId);
+      final item = await db.readBookmark(id);
+
+      now = now.add(reservationLease).add(const Duration(seconds: 1));
+      await db.recoverReminders(now);
+      final replay = await dropReply(
+        f.event(now, n: 2, target: 'x'),
+        visitId: first.visitId,
+      );
+      expect(replay['status'], 'no_reminder');
+      final state = await db.readReminderState();
+      expect(state.visitIds, contains(first.visitId));
+      final nextVisit = evaluateReminder(
+        await db.readBookmarks(),
+        f.event(now, n: 3, target: 'x'),
+        state,
+        now,
+      );
+      expect(
+        {
+          'recorded as submitted': outcome == 'submitted',
+          'last item submission': item!.lastReminderSubmittedAt,
+          'fresh visit after lease': nextVisit.reason.name,
+        },
+        {
+          'recorded as submitted': false,
+          'last item submission': null,
+          'fresh visit after lease': ReminderReason.eligible.name,
+        },
+        reason: 'The prepared offer was dropped before the page could display or acknowledge it.',
+      );
     },
   );
   testWidgets('browser capture opens a draft without saving a bookmark', (
