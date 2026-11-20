@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../application/windows_session.dart';
+import '../domain/reminders.dart';
 import 'library_design.dart';
 
 /// Presentation only. Recreating this widget never restarts native observation.
@@ -43,8 +44,18 @@ class WindowsIntegrationStatus extends StatelessWidget {
                 builder: (context) => AlertDialog(
                   title: const Text('Connection details'),
                   content: SingleChildScrollView(
-                    child: Text(
-                      '${session.receiver}\n\n${session.notification}\n\n${session.processing}',
+                    child: ListenableBuilder(
+                      listenable: session,
+                      builder: (context, _) => Text(
+                        [
+                          session.receiver,
+                          session.notification,
+                          session.processing,
+                          if (session.lastBrowserReason ==
+                              ReminderReason.extensionUpdateRequired)
+                            'Reload the Revisit extension in brave://extensions',
+                        ].join('\n\n'),
+                      ),
                     ),
                   ),
                   actions: [

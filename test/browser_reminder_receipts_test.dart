@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:revisit/application/windows_session.dart';
@@ -11,6 +12,7 @@ import 'package:revisit/data/reminder_store.dart';
 import 'package:revisit/domain/bookmark.dart';
 import 'package:revisit/domain/reminders.dart';
 import 'package:revisit/platform/windows_reminders.dart';
+import 'package:revisit/ui/windows_integration_status.dart';
 
 import 'reminders_test.dart' as fixture;
 
@@ -411,4 +413,31 @@ void main() {
     }
     expect(await outcome(41), isNull);
   });
+
+  testWidgets(
+    'open Connection details shows the reload line when a legacy arrival is received',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WindowsIntegrationStatus(session: session)),
+        ),
+      );
+      await tester.tap(find.byTooltip('Connection details'));
+      await tester.pumpAndSettle();
+      const instruction = 'Reload the Revisit extension in brave://extensions';
+      expect(find.textContaining(instruction), findsNothing);
+      await tester.runAsync(() => arrive(1, protocol: null));
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining(instruction),
+        ),
+        findsOneWidget,
+      );
+      await tester.runAsync(() => arrive(1));
+      await tester.pump();
+      expect(find.textContaining(instruction), findsNothing);
+    },
+  );
 }

@@ -115,7 +115,7 @@ List replies carry only IDs, titles and priorities, in pages below 4 KiB. The cu
 
 ## Browser display receipts (slices 4a–4c)
 
-The desktop requires `receiptProtocol >= 1` on a browser arrival before reserving a bookmark. A missing or lower version returns `extension_update_required` inside Dart. The native wire response remains `{"status":"no_reminder"}`.
+The desktop requires `receiptProtocol >= 1` on a browser arrival before reserving a bookmark. A missing or lower version returns `extension_update_required` inside Dart. Connection details shows “Reload the Revisit extension in brave://extensions” for that result. The native wire response remains `{"status":"no_reminder"}`.
 
 The desktop prepares the offer and reserves its event ID, visit ID, item and UTC time in one SQLite transaction. The reservation holds the existing five-minute lease. A matching, timely `displayed` receipt commits both cooldowns in one transaction. The global 15 minutes start at reservation and the item's hour starts at confirmation. A `failed` receipt releases the hold immediately. An expired hold becomes `unknown` when the next arrival, matching receipt or startup recovery checks it. Either outcome preserves earlier confirmed timestamps.
 
