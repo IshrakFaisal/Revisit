@@ -2,10 +2,13 @@ import { contextOf, dueEvent, DWELL_MS, HOSTS, initialState, observe, supportedS
 import { sendCapture } from "./capture.js";
 import { handleSiteSave, mayOfferSiteSave, syncSiteSaveScript } from "./site-save-worker.js";
 import { queryBookmarks } from "./bookmark-list.js";
+import { discardAbandonedDisplays, showBrowserReminder } from "./browser-reminder.js";
 
 const HOST = "com.revisit.context";
 const PAGE_WAIT_MS = 45000;
-let chain = Promise.resolve();
+let chain = discardAbandonedDisplays(chrome.storage.session).catch(() => {
+  console.warn("Revisit could not clear abandoned display receipts.");
+});
 let timer;
 
 async function snapshot() {
@@ -60,7 +63,7 @@ async function reconcile(reset = false, closedTabId) {
     await chrome.storage.session.set({ visit: state });
     try {
       if (event.target === "x" || event.target === "facebook") {
-        await showBrowserReminder(event, current);
+        await showBrowserReminder(chrome, HOST, event, current, snapshot);
       } else {
         const result = await chrome.runtime.sendNativeMessage(HOST, event);
         const accepted = result?.status === "accepted";
@@ -95,25 +98,6 @@ async function browserPageReady(current, target) {
   } catch {
     return false;
   }
-}
-
-async function showBrowserReminder(event, current) {
-  const { tabId, url } = current;
-  const message = data => chrome.tabs.sendMessage(tabId, data, { frameId: 0 });
-  const isSamePage = async () => {
-    const latest = await snapshot();
-    return latest?.tabId === tabId && latest.url === url && contextOf(latest) === event.target;
-  };
-  if (!await isSamePage()) return;
-  const response = await chrome.runtime.sendNativeMessage(HOST, { ...event, version: 2 });
-  let status;
-  if (response?.status === "reminder") {
-    const shown = await isSamePage() && await message({ kind: "revisitReminder", url: response.url, page: url });
-    status = shown ? "Reminder shown on the site." : "The site changed before the reminder could be shown.";
-  } else {
-    status = response?.status === "no_reminder" ? "No saved item was eligible on this visit." : `Receiver: ${response?.status ?? "invalid response"}`;
-  }
-  await chrome.storage.session.set({ status });
 }
 
 function enqueue(reset = false, closedTabId) {
