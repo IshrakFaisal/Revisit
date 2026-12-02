@@ -54,4 +54,6 @@ Closing the desktop app stops both delivery and capture reception. Minimized ope
 
 ## Site bookmark chooser approved 2026-11-07
 
+On an X or Facebook tab with site access enabled, **Show saved posts for this site** in the extension popup opens the same chooser directly. It works after dismissing a reminder and during a cooldown. An unfinished capture keeps its prompt so the user can finish saving the post.
+
 After Yes on a social reminder, show all active bookmarks whose trigger matches the current X/Facebook context, ordered High, Medium, Low, then ID. Recently reminded items remain available in this explicitly requested list. Completed and currently snoozed items are excluded; expired snoozes are included. Show more exposes subsequent pages without a total-item cutoff. List reads do not change reminder cooldowns or completion. A click re-reads the selected item before returning its current URL. No loads no bookmark list. The initial automatic prompt still follows the existing arrival and interruption policy.

@@ -75,6 +75,55 @@ async function startWorker(t, f, name) {
   await nextTurn();
 }
 
+test("only the popup can open a chooser in its granted foreground social tab without an arrival or receipt", async t => {
+  const f = fixture();
+  const popup = { id: "revisit", url: "chrome-extension://revisit/popup.html" };
+  f.api.runtime.id = popup.id;
+  f.api.runtime.getURL = path => "chrome-extension://revisit/" + path;
+  f.state.current = page("https://x.com/home", 12);
+  await startWorker(t, f, "toolbar");
+  const initial = structuredClone(f.data);
+  const requests = [];
+  let result = true;
+  f.api.tabs.sendMessage = async (id, message, options) => {
+    requests.push({ id, message, options });
+    if (result instanceof Error) throw result;
+    return result;
+  };
+  function browse(sender = popup, tabId = 12, target = "x") {
+    return new Promise(resolve => {
+      if (!f.listeners.message[0]({ kind: "showSiteBookmarks", tabId, target }, sender, resolve)) resolve(undefined);
+    });
+  }
+  for (const sender of [{ ...popup, id: "other" }, { ...popup, tab: { id: 12 } }, { ...popup, url: "https://x.com/" }]) {
+    assert.equal(await browse(sender), undefined);
+  }
+  assert.deepEqual(await browse(popup, 13), { status: "unavailable" });
+  assert.deepEqual(await browse(popup, 12, "facebook"), { status: "unavailable" });
+  f.api.permissions.contains = async () => false;
+  assert.deepEqual(await browse(), { status: "unavailable" });
+  f.api.permissions.contains = async () => true;
+  for (const url of ["https://github.com/", "https://example.org/"]) {
+    f.state.current = page(url, 12);
+    assert.deepEqual(await browse(), { status: "unavailable" });
+  }
+  f.state.current = { ...page("https://x.com/home", 12), incognito: true };
+  assert.deepEqual(await browse(), { status: "unavailable" });
+  assert.equal(requests.length, 0);
+  for (const [target, url] of [["facebook", "https://www.facebook.com/"], ["x", "https://x.com/home"]]) {
+    f.state.current = page(url, 12);
+    assert.deepEqual(await browse(popup, 12, target), { status: "opened" });
+    assert.deepEqual(requests.at(-1), { id: 12, message: { kind: "revisitBrowseBookmarks", page: url }, options: { frameId: 0 } });
+  }
+  result = false;
+  assert.deepEqual(await browse(), { status: "busy" });
+  result = Error("No receiving end");
+  assert.deepEqual(await browse(), { status: "refresh_page" });
+  assert.deepEqual(f.data, initial);
+  assert.equal(f.arrivals.length, 0);
+  assert.equal(f.receipts.length, 0);
+});
+
 test("the worker advertises receiptProtocol 1 and reports the displayed X and Facebook offers", async t => {
   const f = fixture();
   await startWorker(t, f, "social");
