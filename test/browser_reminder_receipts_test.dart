@@ -415,6 +415,34 @@ void main() {
   });
 
   testWidgets(
+    'a rejected visit replaces the idle library status until the extension recovers',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WindowsIntegrationStatus(session: session)),
+        ),
+      );
+      final idle = session.processing;
+      expect(find.textContaining(idle), findsOneWidget);
+      expect(
+        await tester.runAsync(() => arrive(1, protocol: null)),
+        noReminder,
+      );
+      await tester.pump();
+      expect(find.textContaining(idle), findsNothing);
+      expect(
+        find.textContaining('Reload the Revisit extension'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('leave the site and return'), findsOneWidget);
+      expect(await tester.runAsync(() => arrive(2)), offer);
+      await tester.pump();
+      expect(find.textContaining('Reload the Revisit extension'), findsNothing);
+      expect(find.textContaining('Saved item offered'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'open Connection details shows the reload line when a legacy arrival is received',
     (tester) async {
       await tester.pumpWidget(

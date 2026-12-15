@@ -40,8 +40,11 @@ final class WindowsSession extends ChangeNotifier {
   bool _closed = false;
   String receiver = 'Starting local receiver…';
   String notification = 'Checking notification setup…';
-  String processing = 'No Chrome arrival observed this session.';
+  String processing = 'No browser visit received this session.';
   ReminderReason? lastBrowserReason;
+  static const reloadGuidance =
+      'Visit received. Reload the Revisit extension in brave://extensions '
+      'or chrome://extensions, then leave the site and return.';
 
   Future<void> start() => _startup ??= _start();
   Future<void> _start() async {
@@ -51,7 +54,7 @@ final class WindowsSession extends ChangeNotifier {
     _subscriptions.add(
       adapter.receiverStatus.listen((status) {
         receiver = status == 'listening'
-            ? 'Local receiver listening; this does not confirm Chrome connectivity.'
+            ? 'Local receiver listening for Brave or Chrome.'
             : 'Local receiver unavailable. Close other Revisit instances and reopen.';
         _changed();
       }),
@@ -269,7 +272,9 @@ final class WindowsSession extends ChangeNotifier {
       }
       if (_closed) return '{"status":"busy"}';
       lastBrowserReason = reservation.decision.reason;
-      if (lastBrowserReason != ReminderReason.extensionUpdateRequired) {
+      if (lastBrowserReason == ReminderReason.extensionUpdateRequired) {
+        processing = reloadGuidance;
+      } else {
         processing = offer == null
             ? 'Browser arrival evaluated: ${reservation.decision.reason.name}.'
             : 'Saved item offered to the browser.';

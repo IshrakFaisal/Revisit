@@ -16,6 +16,8 @@ On a later eligible visit to X or Facebook, Revisit asks **“You have saved boo
 
 Automatic arrival detection supports X/Twitter, Facebook and GitHub on the exact aliases in docs/product.md. Grant site access through **Enable X, Facebook and GitHub detection** in the popup. The native save prompt supports recognized X and Facebook desktop controls only, with English labels for Facebook. It does not import existing saves or watch GitHub stars. See [earlier live evidence](docs/capture-reminder-fix.md) for the arrival and notification path.
 
+If Revisit reports **Visit received. Reload the Revisit extension**, open `brave://extensions` or `chrome://extensions` in the same browser profile and click the circular **Reload** arrow on the Revisit card, even if it already shows the current version. Visit a different site, then return to X or Facebook and keep that tab focused for at least two seconds. Revisit skips the incompatible visit before reserving a reminder, so it uses no cooldown.
+
 Read AGENTS.md and docs/product.md, architecture.md, quality.md and plan.md. See [measured milestone evidence](docs/milestone-1.md).
 
 ## Development and commits
