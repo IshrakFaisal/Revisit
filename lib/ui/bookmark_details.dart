@@ -107,7 +107,7 @@ Future<void> showBookmarkDetails(
   );
 }
 
-String _localTime(BuildContext context, DateTime time) {
+String formatLocalTime(BuildContext context, DateTime time) {
   final local = time.toLocal();
   final format = MaterialLocalizations.of(context);
   final clock = format.formatTimeOfDay(
@@ -308,7 +308,7 @@ class _BookmarkDetailsState extends State<BookmarkDetails> {
                   when bookmark.status == BookmarkStatus.snoozed) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Snoozed until ${_localTime(context, until)}. Eligible on the next matching arrival after this time.',
+                  'Snoozed until ${formatLocalTime(context, until)}. Eligible on the next matching arrival after this time.',
                 ),
               ],
               const SizedBox(height: 20),

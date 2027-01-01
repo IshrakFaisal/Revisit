@@ -2,6 +2,10 @@
 
 Never disable tests or weaken assertions for green results. Fake events/clocks belong only in automated tests.
 
+## Reminder controls — 2027-01-01
+
+The Windows library can pause automatic reminders for one or 24 hours, resume them, and turn them off or on. `test/ui/reminder_controls_test.dart` uses real in-memory SQLite to check that each choice suppresses or admits arrivals, a pause ends at its deadline, the off state survives remounting, a failed write keeps the saved state, unreadable settings are never shown as on, and the controls fit 320 px at 200% text. `test/windows_session_test.dart` checks that they appear only with Windows delivery. Rendered light, dark and 360 px previews were inspected. The controls were not exercised against a live browser visit.
+
 ## Reliability audit — 2027-01-01
 
 A review of the Dart, extension and native code found five defects. Each fix has a regression test that failed first.

@@ -26,7 +26,7 @@ Android delivers sharing and manual review with an explicit automatic-detection-
 - Arrival: target is the active tab in the focused, non-minimized window for two seconds. Closing the active site tab or navigating away ends the visit. Refreshing, same-site navigation and switching back from the editor to the same already observed visit do not start another one. Focus loss cancels an unfinished dwell. Startup establishes a baseline without emitting.
 - This establishes active-site context, not whether a person read content.
 - One reminder per visit; 15 minutes between automatic attempts globally; one hour between successful submissions for an item.
-- Disable or pause one hour/24 hours. No forced foreground window or alarm presentation.
+- Disable or pause one hour/24 hours from the Windows library. Resume or turn back on at any time. This affects automatic reminders only: captures and the explicitly opened saved-post list still work. Android shows no control because it delivers no automatic reminders. No forced foreground window or alarm presentation.
 - Rank high/medium/low, least recently reminded, oldest created, then ID.
 - Snooze expiry permits the next matching event; expiry alone never reminds. Completed items never remind.
 - Closing Revisit stops delivery; no offline event replay. OS submission does not prove visibility/readership.

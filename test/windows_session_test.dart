@@ -267,6 +267,36 @@ void main() {
       );
     },
   );
+  for (final windows in [true, false]) {
+    testWidgets(
+      'reminder controls appear only with Windows delivery: $windows',
+      (tester) async {
+        final db = BookmarkStore(NativeDatabase.memory());
+        await tester.pumpWidget(
+          RevisitApp(
+            openStore: () => db,
+            openLink: (_) async => true,
+            enableWindowsIntegration: windows,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Reminders are on.'),
+          windows ? findsOneWidget : findsNothing,
+        );
+        final owner = windows
+            ? tester
+                  .widget<WindowsIntegrationStatus>(
+                    find.byType(WindowsIntegrationStatus),
+                  )
+                  .session
+            : null;
+        await tester.pumpWidget(const SizedBox());
+        if (owner != null) await finishSession(tester, owner);
+        await tester.pumpAndSettle();
+      },
+    );
+  }
   testWidgets('browser capture opens a draft without saving a bookmark', (
     tester,
   ) async {

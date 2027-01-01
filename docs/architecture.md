@@ -41,7 +41,7 @@ Interfaces: BookmarkRepository (watch/CRUD/transactional reservations), Reminder
 
 ## Records and behavior
 - Bookmark: never-reused ID, URL, unique canonical URL, title, intention, priority, source, trigger, status, created/updated timestamps, snoozed-until, completed-at, last-reminder-submitted-at.
-- Settings: enabled, paused-until, global/per-item cooldown.
+- Settings: enabled, paused-until, global/per-item cooldown. `ui/reminder_controls.dart` writes the first two through `setReminderPreferences`, then displays what it reads back. A local timer only refreshes the text at pause expiry; the evaluator decides eligibility.
 - Attempt: ID, bookmark ID, visit ID, reservation time, outcome reserved/submitted/failed/unknown.
 - Adapter state: connection and bounded replay metadata.
 

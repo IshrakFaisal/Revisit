@@ -9,6 +9,7 @@ import 'package:revisit/ui/bookmark_details.dart';
 import 'windows_integration_status.dart';
 import 'revisit_theme.dart';
 import 'library_design.dart';
+import 'reminder_controls.dart';
 import '../application/windows_session.dart';
 import '../platform/windows_reminders.dart';
 
@@ -422,8 +423,11 @@ class _BookmarkLibraryState extends State<_BookmarkLibrary> {
                   ),
                 ],
                 const SizedBox(height: LibraryDesign.lg),
-                if (_windows case final session?)
+                if (_windows case final session?) ...[
                   WindowsIntegrationStatus(session: session),
+                  // Only Windows delivers automatic reminders to control.
+                  ReminderControls(store: store, clock: widget.clock),
+                ],
                 if (count == 0)
                   _LibraryMessage(
                     title: 'No bookmarks saved',
