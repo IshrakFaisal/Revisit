@@ -107,6 +107,16 @@ Future<void> showBookmarkDetails(
   );
 }
 
+String formatLocalTime(BuildContext context, DateTime time) {
+  final local = time.toLocal();
+  final format = MaterialLocalizations.of(context);
+  final clock = format.formatTimeOfDay(
+    TimeOfDay.fromDateTime(local),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return '${format.formatShortDate(local)}, $clock';
+}
+
 void _notice(BuildContext context, String message) {
   _showNotice(ScaffoldMessenger.of(context), message);
 }
@@ -294,13 +304,15 @@ class _BookmarkDetailsState extends State<BookmarkDetails> {
                   _DetailValue(label: 'Status', value: bookmark.status.label),
                 ],
               ),
+              if (bookmark.snoozedUntil case final until?
+                  when bookmark.status == BookmarkStatus.snoozed) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Snoozed until ${formatLocalTime(context, until)}. Eligible on the next matching arrival after this time.',
+                ),
+              ],
               const SizedBox(height: 20),
               Text('Original link', style: theme.textTheme.titleSmall),
-              if (bookmark.snoozedUntil != null &&
-                  bookmark.status == BookmarkStatus.snoozed)
-                Text(
-                  'Snoozed until ${bookmark.snoozedUntil!.toLocal()} — eligible on the next matching arrival after this time.',
-                ),
               const SizedBox(height: 6),
               SelectableText(bookmark.url),
               const SizedBox(height: 20),

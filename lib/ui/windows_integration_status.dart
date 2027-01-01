@@ -52,8 +52,10 @@ class WindowsIntegrationStatus extends StatelessWidget {
                           session.notification,
                           session.processing,
                           if (session.lastBrowserReason ==
-                              ReminderReason.extensionUpdateRequired)
-                            'Reload the Revisit extension in brave://extensions',
+                                  ReminderReason.extensionUpdateRequired &&
+                              session.processing !=
+                                  WindowsSession.reloadGuidance)
+                            WindowsSession.reloadGuidance,
                         ].join('\n\n'),
                       ),
                     ),

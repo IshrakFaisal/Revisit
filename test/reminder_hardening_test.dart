@@ -543,6 +543,50 @@ void main() {
     },
   );
 
+  test(
+    'every opened store waits up to 100 ms inside SQLite for a lock',
+    () async {
+      final db = BookmarkStore(NativeDatabase.memory());
+      addTearDown(db.close);
+      final row = await db.customSelect('PRAGMA busy_timeout').getSingle();
+      expect(row.data.values.single, 100);
+    },
+  );
+
+  test(
+    'a writer waits inside SQLite for a lock another connection soon releases',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('revisit_lock_wait_');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/db.sqlite');
+      final owner = BookmarkStore(NativeDatabase.createInBackground(file));
+      // Without policy delays, only SQLite's own wait can outlast the owner.
+      final contender = _OtherStore(
+        NativeDatabase.createInBackground(file),
+        writePolicy: SqliteWritePolicy(attempts: 3, wait: (_) async {}),
+      );
+      addTearDown(owner.close);
+      addTearDown(contender.close);
+      await owner.createBookmark(fixture.sample());
+      await contender.countBookmarks();
+      final locked = Completer<void>();
+      final release = Completer<void>();
+      final holding = owner.transaction(() async {
+        await owner.customStatement('UPDATE reminder_control SET id=id');
+        locked.complete();
+        await release.future;
+      });
+      await locked.future;
+      final write = contender.recoverReminders(fixture.epoch);
+      Timer(const Duration(milliseconds: 50), release.complete);
+      await expectLater(write, completes);
+      await holding;
+    },
+    // Flutter's test profiler signals threads on Linux and macOS. Each signal
+    // ends a SQLite sleep early, so the wait has no reliable length there.
+    skip: Platform.isWindows ? false : 'Profiler signals shorten SQLite waits.',
+  );
+
   testWidgets('library startup removes old attempts and preserves bookmarks', (
     tester,
   ) async {

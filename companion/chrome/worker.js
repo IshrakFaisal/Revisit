@@ -137,6 +137,11 @@ chrome.runtime.onInstalled.addListener(refreshSiteSaveScript);
 chrome.permissions.onAdded.addListener(refreshSiteSaveScript);
 chrome.permissions.onRemoved.addListener(refreshSiteSaveScript);
 chrome.runtime.onMessage.addListener((request, sender, respond) => {
+  if (request?.kind === "showSiteBookmarks") {
+    if (sender.id !== chrome.runtime.id || sender.tab || sender.url !== chrome.runtime.getURL("popup.html")) return false;
+    openSiteBookmarks(request).then(respond, () => respond({ status: "refresh_page" }));
+    return true;
+  }
   if (["listBookmarks", "openBookmark"].includes(request?.kind)) {
     queryBookmarks(chrome, request, sender).then(respond, () => respond({ status: "unavailable" }));
     return true;
@@ -149,5 +154,17 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
   handleSiteSave(chrome, request, sender).then(respond, () => respond("Revisit could not open the draft."));
   return true;
 });
+
+async function openSiteBookmarks({ tabId, target }) {
+  const current = await snapshot();
+  if (!Number.isInteger(tabId) || current?.tabId !== tabId || !["x", "facebook"].includes(target) || contextOf(current) !== target) {
+    return { status: "unavailable" };
+  }
+  const opened = await chrome.tabs.sendMessage(current.tabId, {
+    kind: "revisitBrowseBookmarks", page: current.url,
+  }, { frameId: 0 });
+  if (opened === true) return { status: "opened" };
+  return { status: opened === false ? "busy" : "refresh_page" };
+}
 // Resume a pending dwell after suspension; current browser state is always re-read.
 enqueue();

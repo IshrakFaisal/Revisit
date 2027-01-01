@@ -71,10 +71,12 @@
   }
 
   async function offer(url, page) {
+    watching = true;
     try {
       if (!await chrome.runtime.sendMessage({ kind: "canOfferSiteSave" })) return;
     } catch { return; }
-    showPrompt(page, "Add this post to Revisit?", async () => {
+    finally { watching = false; }
+    showPanel(page, "capture", async () => {
       const status = await chrome.runtime.sendMessage({ kind: "confirmSiteSave", url });
       return status?.startsWith("Draft sent")
         ? { close: true }
@@ -82,8 +84,14 @@
     });
   }
 
-  function showPrompt(page, question, accept) {
-    if (prompt || location.href !== page || document.visibilityState !== "visible") return false;
+  function showPanel(page, kind, acceptCapture) {
+    if (location.href !== page || document.visibilityState !== "visible") return false;
+    if (kind === "chooser" && watching) return false;
+    if (prompt) {
+      if (kind !== "chooser" || prompt.page !== page || !prompt.openChooser) return false;
+      prompt.openChooser();
+      return true;
+    }
     const host = document.createElement("div");
     const root = host.attachShadow({ mode: "closed" });
     const style = document.createElement("style");
@@ -97,7 +105,8 @@
     const panel = document.createElement("section");
     panel.setAttribute("aria-label", "Revisit bookmark prompt");
     const heading = document.createElement("p");
-    heading.textContent = question;
+    heading.textContent = kind === "capture" ? "Add this post to Revisit?" :
+      "You have saved bookmarks in Revisit. See them now?";
     heading.setAttribute("role", "status");
     const yes = document.createElement("button");
     yes.textContent = "Yes";
@@ -106,76 +115,87 @@
     const close = () => {
       host.remove();
       clearTimeout(expiry);
-      if (prompt === host) prompt = null;
+      if (prompt?.host === host) prompt = null;
     };
     no.addEventListener("click", event => { if (event.isTrusted) close(); });
+    let browsing = false;
+    function openChooser() {
+      if (browsing) {
+        no.focus();
+        return;
+      }
+      browsing = true;
+      clearTimeout(expiry);
+      yes.remove();
+      no.textContent = "Close";
+      heading.textContent = onX ? "Your X bookmarks" : "Your Facebook bookmarks";
+      panel.setAttribute("aria-label", heading.textContent);
+      no.focus();
+      const list = document.createElement("div");
+      const feedback = document.createElement("p");
+      feedback.setAttribute("role", "status");
+      const more = document.createElement("button");
+      more.textContent = "Show more";
+      const seen = new Set();
+      let cursor = "";
+      const live = () => host.isConnected && location.href === page;
+      async function load() {
+        more.disabled = true;
+        feedback.textContent = "Loading bookmarks…";
+        try {
+          const reply = await chrome.runtime.sendMessage({ kind: "listBookmarks", cursor });
+          if (!live()) return close();
+          if (reply?.status !== "bookmarks" || !Array.isArray(reply.items) ||
+              !(reply.cursor === null || (typeof reply.cursor === "string" && /^[0-2]:[1-9][0-9]{0,14}$/.test(reply.cursor)))) throw Error();
+          if (!reply.items.every(item => Number.isSafeInteger(item.id) && item.id > 0 &&
+              typeof item.title === "string" && [...item.title].length <= 200 &&
+              ["high", "medium", "low"].includes(item.priority))) throw Error();
+          for (const item of reply.items) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            const button = document.createElement("button");
+            button.setAttribute("class", "bookmark");
+            button.textContent = `${item.priority[0].toUpperCase() + item.priority.slice(1)} · ${item.title}`;
+            button.addEventListener("click", async event => {
+              if (!event.isTrusted || button.disabled || !live()) return;
+              button.disabled = true;
+              try {
+                const opened = await chrome.runtime.sendMessage({ kind: "openBookmark", cursor: String(item.id) });
+                if (!live()) return close();
+                if (opened?.status !== "open") throw Error();
+                const url = new URL(opened.url);
+                if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw Error();
+                close(); location.assign(url.href);
+              } catch {
+                feedback.textContent = "This bookmark could not open. It may have changed; check Revisit and try again.";
+                button.disabled = false;
+              }
+            });
+            list.append(button);
+          }
+          feedback.textContent = seen.size ? "Choose a bookmark to open its post." : "No active bookmarks for this site.";
+          if (reply.cursor === null) more.remove();
+          else if (reply.cursor === cursor) throw Error();
+          else cursor = reply.cursor;
+        } catch { feedback.textContent = "Could not load bookmarks. Keep Revisit running and try again."; }
+        more.disabled = false;
+      }
+      more.addEventListener("click", event => { if (event.isTrusted && !more.disabled) void load(); });
+      panel.append(list, feedback, more);
+      void load();
+    }
     yes.addEventListener("click", async event => {
       if (!event.isTrusted || yes.disabled) return;
       if (location.href !== page) return close();
+      if (kind !== "capture") {
+        openChooser();
+        return;
+      }
       yes.disabled = true;
       try {
-        const result = await accept();
+        const result = await acceptCapture();
         if (!host.isConnected || location.href !== page) return close();
         if (result?.close) return close();
-        if (result?.browse) {
-          clearTimeout(expiry);
-          yes.remove();
-          no.textContent = "Close";
-          heading.textContent = onX ? "Your X bookmarks" : "Your Facebook bookmarks";
-          const list = document.createElement("div");
-          const feedback = document.createElement("p");
-          feedback.setAttribute("role", "status");
-          const more = document.createElement("button");
-          more.textContent = "Show more";
-          const seen = new Set();
-          let cursor = "";
-          const live = () => host.isConnected && location.href === page;
-          async function load() {
-            more.disabled = true;
-            feedback.textContent = "Loading bookmarks…";
-            try {
-              const reply = await chrome.runtime.sendMessage({ kind: "listBookmarks", cursor });
-              if (!live()) return close();
-              if (reply?.status !== "bookmarks" || !Array.isArray(reply.items) ||
-                  !(reply.cursor === null || (typeof reply.cursor === "string" && /^[0-2]:[1-9][0-9]{0,14}$/.test(reply.cursor)))) throw Error();
-              if (!reply.items.every(item => Number.isSafeInteger(item.id) && item.id > 0 &&
-                  typeof item.title === "string" && [...item.title].length <= 200 &&
-                  ["high", "medium", "low"].includes(item.priority))) throw Error();
-              for (const item of reply.items) {
-                if (seen.has(item.id)) continue;
-                seen.add(item.id);
-                const button = document.createElement("button");
-                button.setAttribute("class", "bookmark");
-                button.textContent = `${item.priority[0].toUpperCase() + item.priority.slice(1)} · ${item.title}`;
-                button.addEventListener("click", async event => {
-                  if (!event.isTrusted || button.disabled || !live()) return;
-                  button.disabled = true;
-                  try {
-                    const opened = await chrome.runtime.sendMessage({ kind: "openBookmark", cursor: String(item.id) });
-                    if (!live()) return close();
-                    if (opened?.status !== "open") throw Error();
-                    const url = new URL(opened.url);
-                    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw Error();
-                    close(); location.assign(url.href);
-                  } catch {
-                    feedback.textContent = "This bookmark could not open. It may have changed; check Revisit and try again.";
-                    button.disabled = false;
-                  }
-                });
-                list.append(button);
-              }
-              feedback.textContent = seen.size ? "Choose a bookmark to open its post." : "No active bookmarks for this site.";
-              if (reply.cursor === null) more.remove();
-              else if (reply.cursor === cursor) throw Error();
-              else cursor = reply.cursor;
-            } catch { feedback.textContent = "Could not load bookmarks. Keep Revisit running and try again."; }
-            more.disabled = false;
-          }
-          more.addEventListener("click", event => { if (event.isTrusted && !more.disabled) void load(); });
-          panel.append(list, feedback, more);
-          await load();
-          return;
-        }
         if (result?.navigate) {
           close();
           location.assign(result.navigate);
@@ -193,8 +213,9 @@
     panel.append(heading, yes, no);
     root.append(style, panel);
     const expiry = setTimeout(close, 30000);
-    prompt = host;
+    prompt = { host, page, openChooser: kind === "capture" ? null : openChooser };
     document.body.append(host);
+    if (kind === "chooser") openChooser();
     return true;
   }
 
@@ -202,11 +223,13 @@
     if (sender.id !== chrome.runtime.id || sender.tab) return false;
     if (request?.kind === "revisitReminderReady") {
       respond(!prompt && !watching && document.visibilityState === "visible");
+    } else if (request?.kind === "revisitBrowseBookmarks") {
+      respond(showPanel(request.page, "chooser"));
     } else if (request?.kind === "revisitReminder") {
       let url;
       try { url = new URL(request.url); } catch { return false; }
       if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return false;
-      respond(showPrompt(request.page, "You have saved bookmarks in Revisit. See them now?", () => ({ browse: true })));
+      respond(showPanel(request.page, "reminder"));
     }
     return false;
   });

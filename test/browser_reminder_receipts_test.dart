@@ -414,6 +414,73 @@ void main() {
     expect(await outcome(41), isNull);
   });
 
+  test(
+    'a storage failure replaces the previous browser visit status',
+    () async {
+      await arrive(1, protocol: null);
+      expect(session.processing, WindowsSession.reloadGuidance);
+      await db.customStatement('PRAGMA query_only=ON');
+      try {
+        expect(await arrive(2), {'status': 'busy'});
+      } finally {
+        await db.customStatement('PRAGMA query_only=OFF');
+      }
+      expect(session.processing, contains('processing failed'));
+      expect(session.lastBrowserReason, isNull);
+    },
+  );
+
+  test(
+    'an offer ready after the deadline replaces the previous visit status',
+    () async {
+      await close();
+      db = _SlowStore(
+        NativeDatabase(File('${directory.path}/test.sqlite')),
+        () => now = now.add(const Duration(seconds: 3)),
+      );
+      session = WindowsSession(
+        db,
+        WindowsReminders(clock: () => now),
+        () => now,
+      );
+      await session.start();
+      await arrive(1, protocol: null);
+      expect(session.processing, WindowsSession.reloadGuidance);
+      expect(await arrive(2), noReminder);
+      expect(await outcome(2), 'failed');
+      expect(session.processing, contains('not ready in time'));
+      expect(session.lastBrowserReason, ReminderReason.eligible);
+    },
+  );
+
+  testWidgets(
+    'a rejected visit replaces the idle library status until the extension recovers',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WindowsIntegrationStatus(session: session)),
+        ),
+      );
+      final idle = session.processing;
+      expect(find.textContaining(idle), findsOneWidget);
+      expect(
+        await tester.runAsync(() => arrive(1, protocol: null)),
+        noReminder,
+      );
+      await tester.pump();
+      expect(find.textContaining(idle), findsNothing);
+      expect(
+        find.textContaining('Reload the Revisit extension'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('leave the site and return'), findsOneWidget);
+      expect(await tester.runAsync(() => arrive(2)), offer);
+      await tester.pump();
+      expect(find.textContaining('Reload the Revisit extension'), findsNothing);
+      expect(find.textContaining('Saved item offered'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'open Connection details shows the reload line when a legacy arrival is received',
     (tester) async {
@@ -440,4 +507,20 @@ void main() {
       expect(find.textContaining(instruction), findsNothing);
     },
   );
+}
+
+/// Advances the clock after each committed write to model slow storage.
+class _SlowStore extends BookmarkStore {
+  _SlowStore(super.executor, this.afterWrite);
+  final void Function() afterWrite;
+
+  @override
+  Future<T> writeTransaction<T>(
+    Future<T> Function() action, {
+    bool Function()? mayRetry,
+  }) async {
+    final result = await super.writeTransaction(action, mayRetry: mayRetry);
+    afterWrite();
+    return result;
+  }
 }

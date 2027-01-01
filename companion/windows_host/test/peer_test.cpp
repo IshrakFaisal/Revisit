@@ -35,5 +35,26 @@ int main() {
   CloseHandle(client);
   DisconnectNamedPipe(server);
   CloseHandle(server);
+  // A client can connect and leave before the receiver starts listening. That
+  // stale instance must be released so the next browser message can connect.
+  const auto stale_name = name + L".stale";
+  server = revisit::create_receiver_pipe(stale_name);
+  check(server != INVALID_HANDLE_VALUE);
+  client = CreateFileW(stale_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+  check(client != INVALID_HANDLE_VALUE);
+  CloseHandle(client);
+  check(!revisit::connect_receiver(server, 250));
+  auto recovering = std::async(std::launch::async, [server] { return revisit::connect_receiver(server, 2000); });
+  client = INVALID_HANDLE_VALUE;
+  for (int attempt = 0; attempt < 50 && client == INVALID_HANDLE_VALUE; ++attempt) {
+    client = CreateFileW(stale_name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (client == INVALID_HANDLE_VALUE) Sleep(20);
+  }
+  const bool recovered = recovering.get();
+  check(client != INVALID_HANDLE_VALUE);
+  check(recovered);
+  CloseHandle(client);
+  DisconnectNamedPipe(server);
+  CloseHandle(server);
   std::cout << "peer identity checks passed\n";
 }

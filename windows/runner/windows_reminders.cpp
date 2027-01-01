@@ -3,6 +3,7 @@
 #include "notification_identity.h"
 #include "notification_settings.h"
 #include "toast_activation.h"
+#include "window_presentation.h"
 #include "../../companion/windows_host/peer_identity.h"
 #include "../../companion/windows_host/pipe_transport.h"
 #include "../../companion/windows_host/protocol.h"
@@ -183,7 +184,7 @@ WindowsReminders::WindowsReminders(HWND window, flutter::BinaryMessenger* messen
     if (call.method_name() == "showWindow") {
       std::lock_guard<std::mutex> lock(state->mutex);
       if (state->window) {
-        ShowWindow(state->window, SW_RESTORE);
+        revisit::present_window(state->window);
         SetForegroundWindow(state->window);
       }
       result->Success();

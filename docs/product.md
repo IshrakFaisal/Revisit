@@ -26,7 +26,7 @@ Android delivers sharing and manual review with an explicit automatic-detection-
 - Arrival: target is the active tab in the focused, non-minimized window for two seconds. Closing the active site tab or navigating away ends the visit. Refreshing, same-site navigation and switching back from the editor to the same already observed visit do not start another one. Focus loss cancels an unfinished dwell. Startup establishes a baseline without emitting.
 - This establishes active-site context, not whether a person read content.
 - One reminder per visit; 15 minutes between automatic attempts globally; one hour between successful submissions for an item.
-- Disable or pause one hour/24 hours. No forced foreground window or alarm presentation.
+- Disable or pause one hour/24 hours from the Windows library. Resume or turn back on at any time. This affects automatic reminders only: captures and the explicitly opened saved-post list still work. Android shows no control because it delivers no automatic reminders. No forced foreground window or alarm presentation.
 - Rank high/medium/low, least recently reminded, oldest created, then ID.
 - Snooze expiry permits the next matching event; expiry alone never reminds. Completed items never remind.
 - Closing Revisit stops delivery; no offline event replay. OS submission does not prove visibility/readership.
@@ -53,5 +53,7 @@ Capture sends a selected URL only after a user action. Automatic context events 
 Closing the desktop app stops both delivery and capture reception. Minimized operation is the supported background workflow. Captures offered while another editor or routed detail is open receive a busy status in the app and require a fresh Save action after closing that view. No capture saves automatically.
 
 ## Site bookmark chooser approved 2026-11-07
+
+On an X or Facebook tab with site access enabled, **Show saved posts for this site** in the extension popup opens the same chooser directly. It works after dismissing a reminder and during a cooldown. An unfinished capture keeps its prompt so the user can finish saving the post.
 
 After Yes on a social reminder, show all active bookmarks whose trigger matches the current X/Facebook context, ordered High, Medium, Low, then ID. Recently reminded items remain available in this explicitly requested list. Completed and currently snoozed items are excluded; expired snoozes are included. Show more exposes subsequent pages without a total-item cutoff. List reads do not change reminder cooldowns or completion. A click re-reads the selected item before returning its current URL. No loads no bookmark list. The initial automatic prompt still follows the existing arrival and interruption policy.

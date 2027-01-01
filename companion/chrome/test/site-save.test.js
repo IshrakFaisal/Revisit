@@ -18,6 +18,7 @@ function fixture(source, captureReply = "Draft sent to Revisit.", replies = {}) 
     events = {};
     textContent = "";
     isConnected = true;
+    focus() { this.focused = true; }
     setAttribute() {}
     getAttribute() { return null; }
     addEventListener(name, callback) { this.events[name] = callback; }
@@ -52,12 +53,86 @@ function fixture(source, captureReply = "Draft sent to Revisit.", replies = {}) 
   });
   return {
     url, messages, opened,
+    browse: (page = url, sender = { id: "revisit" }) => {
+      let opened;
+      onMessage({ kind: "revisitBrowseBookmarks", page }, sender, result => { opened = result; });
+      return opened;
+    },
     reminder: value => onMessage({ kind: "revisitReminder", page: url, url: value }, { id: "revisit" }, () => {}),
     start: (trusted = true) => { click({ target, isTrusted: trusted }); if (!isX) click({ target: saveMenu, isTrusted: trusted }); },
     confirm: () => { saved = true; observer?.(); },
     panel: () => body.children.find(node => node.isConnected)?.shadow?.children[1],
   };
 }
+
+function visibleTextNodes(element) {
+  if (!element?.isConnected) return [];
+  return [element, ...element.children.flatMap(visibleTextNodes)];
+}
+
+for (const source of ["x", "facebook"]) {
+  test(`toolbar chooser directly lists and opens the selected ${source} post after dismissal`, async () => {
+    const destination = source === "x" ? "https://x.com/person/status/456" : "https://www.facebook.com/person/posts/456";
+    const page = fixture(source, undefined, {
+      listBookmarks: ({ cursor }) => cursor === ""
+        ? { status: "bookmarks", items: [{ id: 1, title: "First", priority: "high" }], cursor: "0:1" }
+        : { status: "bookmarks", items: [{ id: 2, title: "Second", priority: "medium" }], cursor: null },
+      openBookmark: () => ({ status: "open", url: destination }),
+    });
+    page.reminder(destination);
+    page.panel().children[2].events.click({ isTrusted: true });
+    assert.deepEqual(page.messages, []);
+    assert.equal(page.browse(), true);
+    await tick();
+    const visible = () => visibleTextNodes(page.panel());
+    const labels = () => visible().map(node => node.textContent);
+    assert.deepEqual(page.messages.map(m => m.kind), ["listBookmarks"], "a toolbar click directly requests the first page");
+    assert.ok(labels().includes("High · First"));
+    assert.ok(!labels().includes("Yes"), "opening explicitly needs no second confirmation");
+    const more = visible().find(node => node.textContent === "Show more");
+    more.events.click({ isTrusted: true });
+    await tick();
+    assert.ok(labels().indexOf("Medium · Second") > labels().indexOf("High · First"));
+    assert.deepEqual(page.opened, []);
+    await visible().find(node => node.textContent === "Medium · Second").events.click({ isTrusted: true });
+    assert.deepEqual(page.messages.map(m => [m.kind, m.cursor]), [
+      ["listBookmarks", ""], ["listBookmarks", "0:1"], ["openBookmark", "2"],
+    ]);
+    assert.deepEqual(page.opened, [destination]);
+  });
+}
+
+test("toolbar chooser ignores stale pages and messages from other senders", async () => {
+  const page = fixture("x");
+  page.browse("https://x.com/a-different-page");
+  page.browse(page.url, { id: "other" });
+  page.browse(page.url, { id: "revisit", tab: { id: 1 } });
+  await tick();
+  assert.deepEqual(page.messages, []);
+  assert.equal(page.panel(), undefined);
+});
+
+test("explicit browsing preserves an active Save prompt and reuses an existing reminder or chooser", async () => {
+  const page = fixture("x", undefined, { listBookmarks: () => ({ status: "bookmarks", items: [], cursor: null }) });
+  page.start();
+  assert.equal(page.browse(), false);
+  page.confirm();
+  await tick();
+  assert.equal(page.browse(), false);
+  const capture = page.panel();
+  assert.equal(capture.children[0].textContent, "Add this post to Revisit?");
+  capture.children[2].events.click({ isTrusted: true });
+  page.reminder(page.url);
+  const panel = page.panel();
+  assert.equal(page.browse(), true);
+  assert.equal(page.browse(), true);
+  await tick();
+  assert.equal(page.panel(), panel);
+  assert.equal(panel.children[2].focused, true);
+  assert.equal(panel.children[2].textContent, "Close");
+  assert.equal(page.messages.filter(m => m.kind === "listBookmarks").length, 1);
+  assert.ok(visibleTextNodes(panel).some(node => node.textContent === "No active bookmarks for this site."));
+});
 
 test("Yes shows a priority list and only an item click opens its exact saved post", async () => {
   const savedUrl = "https://x.com/saved/status/456";

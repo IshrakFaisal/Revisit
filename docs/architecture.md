@@ -19,7 +19,7 @@ Milestone 4 implements `domain/reminders.dart`, transactional reminder storage a
 
 The [Milestone 4 hardening contract](milestone-4-hardening.md) defines final authorization. A short SQLite write transaction orders immediate adapter handoff against lifecycle writes on every connection. It claims the attempt as unknown before invoking the adapter, then commits before awaiting acknowledgement. Lifecycle writes atomically fail reserved attempts. Edits and disabling/pausing also invalidate reservations. Once handoff occurs, later lifecycle changes preserve their state while the external request may already be in flight. A process-local, single-use handoff capability gates acknowledgement recording. Retry is disabled once handoff starts. Future adapters must initiate their request synchronously and return promptly, with no repository access or asynchronous preparation inside handoff.
 
-SQLite BUSY/LOCKED transactions retry at most ten times, with increasing waits totaling at most 900 ms (excluding time spent in SQLite). The whole transaction is reevaluated, and the coordinator supplies a fresh clock. Other errors propagate. Exhausted contention produces `DatabaseBusyException`; event admission exposes `storageBusy` without claiming successful processing. If outcome recording is busy after handoff, the unknown record and cooldown remain. The app normally owns one store, but independent connections are tested and supported within this bounded policy. Native receivers must forward to the running coordinator rather than directly presenting.
+SQLite BUSY/LOCKED transactions retry at most ten times, with increasing waits totaling at most 900 ms (excluding time spent in SQLite). Within each attempt SQLite itself polls for a held lock for up to 100 ms (`busy_timeout`), so a writer does not starve behind another connection’s steady writes. On Linux and Android the Dart profiler’s signals can cut these sleeps short outside release builds, which have no profiler. The whole transaction is reevaluated, and the coordinator supplies a fresh clock. Other errors propagate. Exhausted contention produces `DatabaseBusyException`; event admission exposes `storageBusy` without claiming successful processing. If outcome recording is busy after handoff, the unknown record and cooldown remain. The app normally owns one store, but independent connections are tested and supported within this bounded policy. Native receivers must forward to the running coordinator rather than directly presenting.
 
 Library initialization runs recovery before watching bookmarks. Cleanup runs on startup and reminder processing, including after reopening a previously closed application. Newer unsupported database versions are rejected before any version/table modification. Schema version 2 and the v1 migration remain supported.
 
@@ -41,7 +41,7 @@ Interfaces: BookmarkRepository (watch/CRUD/transactional reservations), Reminder
 
 ## Records and behavior
 - Bookmark: never-reused ID, URL, unique canonical URL, title, intention, priority, source, trigger, status, created/updated timestamps, snoozed-until, completed-at, last-reminder-submitted-at.
-- Settings: enabled, paused-until, global/per-item cooldown.
+- Settings: enabled, paused-until, global/per-item cooldown. `ui/reminder_controls.dart` writes the first two through `setReminderPreferences`, then displays what it reads back. A local timer only refreshes the text at pause expiry; the evaluator decides eligibility.
 - Attempt: ID, bookmark ID, visit ID, reservation time, outcome reserved/submitted/failed/unknown.
 - Adapter state: connection and bounded replay metadata.
 
@@ -115,7 +115,7 @@ List replies carry only IDs, titles and priorities, in pages below 4 KiB. The cu
 
 ## Browser display receipts (slices 4a–4c)
 
-The desktop requires `receiptProtocol >= 1` on a browser arrival before reserving a bookmark. A missing or lower version returns `extension_update_required` inside Dart. Connection details shows “Reload the Revisit extension in brave://extensions” for that result. The native wire response remains `{"status":"no_reminder"}`.
+The desktop requires `receiptProtocol >= 1` on a browser arrival before reserving a bookmark. A missing or lower version returns `extension_update_required` inside Dart. The library and Connection details acknowledge the visit and direct the user to reload Revisit in the active browser profile, then leave the site and return. The native wire response remains `{"status":"no_reminder"}`. This rejection creates no arrival row and consumes no cooldown.
 
 The desktop prepares the offer and reserves its event ID, visit ID, item and UTC time in one SQLite transaction. The reservation holds the existing five-minute lease. A matching, timely `displayed` receipt commits both cooldowns in one transaction. The global 15 minutes start at reservation and the item's hour starts at confirmation. A `failed` receipt releases the hold immediately. An expired hold becomes `unknown` when the next arrival, matching receipt or startup recovery checks it. Either outcome preserves earlier confirmed timestamps.
 

@@ -2,6 +2,36 @@
 
 Never disable tests or weaken assertions for green results. Fake events/clocks belong only in automated tests.
 
+## Reminder controls — 2027-01-01
+
+The Windows library can pause automatic reminders for one or 24 hours, resume them, and turn them off or on. `test/ui/reminder_controls_test.dart` uses real in-memory SQLite to check that each choice suppresses or admits arrivals, a pause ends at its deadline, the off state survives remounting, a failed write keeps the saved state, unreadable settings are never shown as on, and the controls fit 320 px at 200% text. `test/windows_session_test.dart` checks that they appear only with Windows delivery. Rendered light, dark and 360 px previews were inspected. The controls were not exercised against a live browser visit.
+
+## Reliability audit — 2027-01-01
+
+A review of the Dart, extension and native code found five defects. Each fix has a regression test that failed first.
+
+| Defect | Regression |
+| --- | --- |
+| A client that connected and left before `ConnectNamedPipe` left the receiver looping on `ERROR_NO_DATA`, unable to receive again until restart | `peer_test.cpp` |
+| Showing Revisit for a capture or notification click un-maximized its window | `window_presentation_test.cpp` |
+| A storage failure or missed deadline kept the previous browser status, including stale extension reload advice | `browser_reminder_receipts_test.dart` |
+| The snooze deadline printed microseconds below the Original link heading | `revisit_app_test.dart` |
+| A second SQLite connection could starve, so the 40-arrival contention test failed intermittently | `reminder_hardening_test.dart` |
+
+The contention test failed in three of eight runs before the change. In an alternating comparison of 120 arrivals, lock failures occurred in 3 of 14 runs without the SQLite wait and 0 of 14 with it.
+
+Final results: formatting and `flutter analyze` clean, 156 Flutter tests, 47 extension/host Node tests, one transport test, 6 CTest checks, and the Windows release build with its bundle check. No live browser visit, notification, Android build or Android device run was performed.
+
+Run Flutter tests from the `S:` alias described in the README. Running them from a path containing a space fails in the native-asset hook and can leave an incomplete `.dart_tool/hooks_runner` entry, which then also fails from `S:`. Delete the entry that has no `hook.dill`.
+
+## Brave and X automatic reminder — 2026-12-15
+
+The existing Windows Release was listening with one active Medium X bookmark, no pause and no prior cooldown. In the tested Brave profile the unpacked extension showed 0.8.0 and site access was enabled. A focused return from Example Domain to X at 23:47:14 Dhaka time produced no prompt. The popup reported no eligible item, but Connection details showed the extension reload instruction. That instruction identifies a rejected display-receipt version. The visit stopped before reservation and SQLite had zero arrivals.
+
+After clicking **Reload** on the Revisit card in `brave://extensions`, the same tab went to Example Domain and back to X at 23:49:20. The automatic Yes/No prompt was visible at 23:49:24. **Yes** showed the Medium item. Selecting it loaded the public post in that tab. The address bar and document URL matched the saved permalink. A read-only snapshot showed exactly one submitted arrival and both cooldown timestamps. The test used the signed-out X page and a previously saved bookmark. It establishes one successful live return and open, without establishing why the earlier worker lacked compatible receipt support.
+
+The separate Flutter regression exercises the library status for an incompatible visit and its replacement on the next compatible offer. The live test above preceded the status wording change.
+
 ## Bookmark library UI Slice 1 — 2026-11-14
 
 See [the complete Slice 1 report](ui-slice-1.md) for repository discovery, native-token adaptation, exact commands/output, acceptance checks, file-by-file scope and limitations. Ten new regression cases cover 360/768/1280 layouts, 200-character titles and 300-character URLs, Tab traversal with visible rings, keyboard activation, actionable empty/filter states, pointer/selected feedback and numerical light-theme contrast. They use disposable SQLite fixtures and do not modify user bookmarks. The original 121 tests remain intact.
