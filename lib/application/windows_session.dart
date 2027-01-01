@@ -268,7 +268,11 @@ final class WindowsSession extends ChangeNotifier {
           DisplayReceiptOutcome.failed,
           clock,
         );
-        return _closed ? '{"status":"busy"}' : noReminder;
+        if (_closed) return '{"status":"busy"}';
+        lastBrowserReason = reservation.decision.reason;
+        processing = 'Browser reminder was not ready in time; nothing was shown. Saved items retained.';
+        _changed();
+        return noReminder;
       }
       if (_closed) return '{"status":"busy"}';
       lastBrowserReason = reservation.decision.reason;
@@ -287,6 +291,9 @@ final class WindowsSession extends ChangeNotifier {
       _changed();
       return '{"status":"busy"}';
     } catch (_) {
+      lastBrowserReason = null;
+      processing = 'Browser reminder processing failed; saved items retained. No automatic replay.';
+      _changed();
       return '{"status":"busy"}';
     }
   }
