@@ -61,6 +61,9 @@ class BookmarkStore extends _$BookmarkStore {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    // Poll for the write lock inside SQLite between policy retries. A single
+    // check per retry can starve behind another connection's steady writes.
+    beforeOpen: (_) => customStatement('PRAGMA busy_timeout=100'),
     onCreate: (m) => transaction(() async {
       await m.createAll();
       await createReminderSchema(this);
