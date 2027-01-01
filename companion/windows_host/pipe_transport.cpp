@@ -58,6 +58,13 @@ bool connect_receiver(HANDLE pipe, DWORD timeout_ms) {
   const bool started = ConnectNamedPipe(pipe, &op) != FALSE;
   const DWORD error = started ? ERROR_SUCCESS : GetLastError();
   if (error == ERROR_PIPE_CONNECTED) { CloseHandle(op.hEvent); return true; }
+  if (error == ERROR_NO_DATA) {
+    // The client left before this call. Until the instance is disconnected, every
+    // later connect fails at once: a busy loop that never receives again.
+    DisconnectNamedPipe(pipe);
+    CloseHandle(op.hEvent);
+    return false;
+  }
   DWORD done = 0;
   return finish(pipe, op, started, error, timeout_ms, done);
 }
