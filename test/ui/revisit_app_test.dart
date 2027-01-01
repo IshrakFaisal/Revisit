@@ -574,6 +574,17 @@ void main() {
       const Duration(hours: 1),
     );
     expect(find.textContaining('Snoozed until'), findsOneWidget);
+    final deadline = find.textContaining('Snoozed until');
+    expect(
+      tester.widget<Text>(deadline).data,
+      isNot(matches(RegExp(r'\d:\d\d:\d\d'))),
+      reason: 'Show a readable time without seconds or microseconds.',
+    );
+    expect(
+      tester.getBottomLeft(deadline).dy,
+      lessThan(tester.getTopLeft(find.text('Original link')).dy),
+      reason: 'The Original link heading must introduce only the link.',
+    );
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Mark complete'));
